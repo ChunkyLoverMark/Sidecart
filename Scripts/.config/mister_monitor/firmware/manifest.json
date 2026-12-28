@@ -1,10 +1,11 @@
 {
-  "version": "1.1.0",
+  "version": "1.2.0",
   "boards": {
     "guition10inch_v3": {
       "file": "guition10inch_v3.bin",
       "size": 1848784,
       "md5": "8f26cd4d30566fb298182fda55486eee"
     }
-  }
+  },
+  "notes": "Cover wall, SCORES/PHOTOS/QUICK tabs, live status, streaks, restore backups, smoother taps"
 }

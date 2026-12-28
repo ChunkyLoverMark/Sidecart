@@ -39,7 +39,7 @@ from urllib.parse import urlparse
 # /status/version. Bump on every release, together with FIRMWARE_VERSION in
 # the sketches.
 # =============================================================================
-SERVER_VERSION = "1.1.0"   # Sidecart's own numbering (based on MiSTer Monitor 2.12.0)
+SERVER_VERSION = "1.2.0"   # Sidecart's own numbering (based on MiSTer Monitor 2.12.0)
 
 # RetroAchievements resolver (optional sibling module): if it is missing the
 # server still starts and the route reports the error.
@@ -2983,6 +2983,69 @@ class MiSTerStatusHandler(BaseHTTPRequestHandler):
                 self.send_json_response(get_cheats(gp))
             except Exception as e:
                 self.send_json_response({'status': 'error', 'error': str(e)[:80]})
+        elif path.startswith('/sidecart/x/'):
+            # Game screen extras and housekeeping (sidecart_extras.py).
+            from urllib.parse import parse_qs
+            q = parse_qs(parsed_path.query)
+            a = lambda k, dflt='': q.get(k, [dflt])[0]
+            what = path[len('/sidecart/x/'):]
+            with _state_lock:
+                gp, gm = _state.get('game_path', ''), _state.get('game', '')
+                gc = _state.get('game_system') or _state.get('core', '')
+            try:
+                import sidecart_extras as _sx
+                if what in ('gallery/img', 'backup/file'):
+                    p = (_sx.gallery_file(gc, gp or gm, a('i', '0')) if what == 'gallery/img'
+                         else _sx.backup_file(a('day'), a('f')))
+                    if not p:
+                        self.send_error_response(404, 'Not found')
+                    else:
+                        with open(p, 'rb') as fh:
+                            data = fh.read()
+                        ctype = ('image/png' if p.endswith('.png') else 'image/jpeg' if p.endswith('.jpg')
+                                 else 'image/bmp' if p.endswith('.bmp') else 'text/plain')
+                        self.send_response(200)
+                        self.send_header('Content-type', ctype)
+                        self.send_header('Content-Length', str(len(data)))
+                        self.send_header('Access-Control-Allow-Origin', '*')
+                        self.end_headers()
+                        self.wfile.write(data)
+                    return
+                if what == 'presence':
+                    r = dict(_sx.presence())
+                    try:
+                        import ra_status as _ras
+                        r['hardcore'] = 1 if _ras._events.get('last_hardcore') else 0
+                    except Exception:
+                        pass
+                elif what == 'leaderboards':
+                    gid = a('gid')
+                    if not gid:
+                        try:
+                            import ra_status as _ras
+                            gid = _ras._ra_context.get('game_id', 0)
+                        except Exception:
+                            gid = 0
+                    r = _sx.leaderboards(gid)
+                elif what == 'gallery':
+                    r = _sx.gallery(gc, gp or gm)
+                elif what == 'quick':
+                    r = _sx.quick(a('a'), gp)
+                elif what == 'wall':
+                    r = _sx.wall(a('s', 'recent'), a('p', '0'))
+                elif what == 'streaks':
+                    r = _sx.streaks(a('goal', '20'))
+                elif what == 'backups':
+                    r = _sx.backups()
+                elif what == 'restore':
+                    r = _sx.restore(a('day'), a('what', 'all'))
+                elif what == 'upstream':
+                    r = _sx.upstream()
+                else:
+                    r = {'status': 'unknown'}
+            except Exception as e:
+                r = {'status': 'error', 'error': str(e)[:80]}
+            self.send_json_response(r)
         elif path in ('/sidecart/search', '/sidecart/week', '/sidecart/health', '/sidecart/backup'):
             from urllib.parse import parse_qs
             q = parse_qs(parsed_path.query)
@@ -3004,8 +3067,13 @@ class MiSTerStatusHandler(BaseHTTPRequestHandler):
                     from ra_status import _load_credentials as creds
                 except Exception:
                     pass
-                self.send_json_response(_sc_shelves.health(
-                    _sc_art_status if _SIDECART_ART else None, creds, SERVER_VERSION))
+                h = dict(_sc_shelves.health(_sc_art_status if _SIDECART_ART else None, creds, SERVER_VERSION))
+                try:
+                    import sidecart_extras as _sx
+                    h.update(_sx.upstream())
+                except Exception:
+                    pass
+                self.send_json_response(h)
             else:
                 # /sidecart/backup?run=1 — copy the tablet's config.ini (fetched
                 # from the tablet that asked) plus Sidecart's own files to the NAS.
