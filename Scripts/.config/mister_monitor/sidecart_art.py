@@ -34,12 +34,26 @@
 # BSD licence) and the MiSTer's own libturbojpeg, both through ctypes. The
 # JPEGs are kept on the MiSTer's card.
 #
+# Region (PAL / NTSC / Japan): the NAS keeps one picture per game, whatever
+# region Save Point found. When a region is wanted, the box, title screen and
+# screenshot come first from the libretro thumbnails collection
+# (thumbnails.libretro.com), which keeps each region's release apart:
+# "Super Mario Kart (Europe).png", "(USA)", "(Japan)". Those PNGs become
+# JPEGs through the MiSTer's own libpng. The choice is kept in
+# sidecart_settings.json: auto (the region of the game file being played),
+# pal, ntsc or japan.
+#
 #   find_art(system, game, kind)  -> path of a JPEG, or None
+#   find_regional(system, game, kind) -> libretro JPEG for the wanted region, or None
 #   get_art(system, game, kind)   -> JPEG bytes, or None
+#   get_region() / set_region(r)  -> the saved choice
 #   kind: box | cart | title | snap | bg (the screenshot, for a backdrop)
 # =============================================================================
 
 import ctypes
+import json
+import urllib.parse
+import urllib.request
 import glob
 import os
 import re
@@ -177,6 +191,286 @@ def _find_webp(system, game, kind):
 
 
 # ---------------------------------------------------------------------------
+# Region choice
+# ---------------------------------------------------------------------------
+
+_SETTINGS = os.path.join(_HERE, "sidecart_settings.json")
+REGIONS = ("auto", "pal", "ntsc", "japan")
+
+
+def _settings():
+    try:
+        with open(_SETTINGS, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def get_region():
+    r = _settings().get("art_region", "auto")
+    return r if r in REGIONS else "auto"
+
+
+def set_region(r):
+    r = (r or "").lower()
+    if r not in REGIONS:
+        return False
+    s = _settings()
+    s["art_region"] = r
+    with open(_SETTINGS + ".part", "w", encoding="utf-8") as f:
+        json.dump(s, f)
+    os.replace(_SETTINGS + ".part", _SETTINGS)
+    return True
+
+
+_PAL_WORDS = ("europe", "uk", "germany", "france", "spain", "italy", "australia", "netherlands",
+              "sweden", "scandinavia", "denmark", "norway", "finland", "portugal", "greece")
+_NTSC_WORDS = ("usa", "canada", "brazil")
+
+
+def _tag_regions(name):
+    """Regions named in a No-Intro style name's tags: a set of pal/ntsc/japan/world."""
+    out = set()
+    for tag in re.findall(r"\(([^)]*)\)", name or ""):
+        for w in [p.strip().lower() for p in tag.split(",")]:
+            if w in _PAL_WORDS:
+                out.add("pal")
+            elif w in _NTSC_WORDS:
+                out.add("ntsc")
+            elif w == "japan":
+                out.add("japan")
+            elif w == "world":
+                out.add("world")
+    return out
+
+
+def wanted_region(game):
+    """pal / ntsc / japan for this game, or None for no preference."""
+    r = get_region()
+    if r != "auto":
+        return r
+    tags = _tag_regions(os.path.basename(game or ""))
+    for w in ("pal", "ntsc", "japan"):
+        if tags == {w}:
+            return w
+    # (USA, Europe), (World) or no tag: no single answer, so none.
+    return None
+
+
+# ---------------------------------------------------------------------------
+# libretro thumbnails
+# ---------------------------------------------------------------------------
+
+_LR_BASE = "https://thumbnails.libretro.com/"
+_LR_DIR = os.path.join(_CACHE_DIR, "sidecart_lr")
+_LR_TTL = 7 * 24 * 3600
+_LR_TYPE = {"box": "Named_Boxarts", "title": "Named_Titles", "snap": "Named_Snaps"}
+_LR_SYSTEMS = {
+    'NES': 'Nintendo - Nintendo Entertainment System',
+    'FDS': 'Nintendo - Family Computer Disk System',
+    'SNES': 'Nintendo - Super Nintendo Entertainment System',
+    'SATELLAVIEW': 'Nintendo - Satellaview',
+    'N64': 'Nintendo - Nintendo 64',
+    'GB': 'Nintendo - Game Boy',
+    'GBC': 'Nintendo - Game Boy Color',
+    'GBA': 'Nintendo - Game Boy Advance',
+    'VIRTUALBOY': 'Nintendo - Virtual Boy',
+    'MEGADRIVE': 'Sega - Mega Drive - Genesis',
+    'SEGACD': 'Sega - Mega-CD - Sega CD',
+    'SMS': 'Sega - Master System - Mark III',
+    'GAMEGEAR': 'Sega - Game Gear',
+    'SATURN': 'Sega - Saturn',
+    'PS1': 'Sony - PlayStation',
+    'PCENGINE': 'NEC - PC Engine - TurboGrafx 16',
+    'PCECD': 'NEC - PC Engine CD - TurboGrafx-CD',
+    'ATARI2600': 'Atari - 2600',
+    'ATARI7800': 'Atari - 7800',
+    'LYNX': 'Atari - Lynx',
+    'NEOGEO': 'SNK - Neo Geo',
+    'THREEDO': 'The 3DO Company - 3DO',
+    'CDI': 'Philips - CD-i',
+}
+_SYSTEM_EXTRA = {'Sega SG-1000': ['Sega - SG-1000'], 'Sega Genesis/Megadrive 32X': ['Sega - 32X'],
+                 'PC Engine SuperGrafx': ['NEC - PC Engine SuperGrafx']}
+_lr_lists = {}
+_BAD_TAGS = re.compile(r"\((beta|proto|demo|sample|pirate|unl|hack|aftermarket|virtual console|"
+                       r"switch online|arcade|kiosk|competition|program|debug)[^)]*\)", re.I)
+
+
+def _lr_list(sysdir, typ):
+    """{title key: [file names]} for one libretro folder, cached a week."""
+    key = (sysdir, typ)
+    now = time.time()
+    with _lock:
+        hit = _lr_lists.get(key)
+        if hit and now - hit[0] < _LR_TTL:
+            return hit[1]
+    os.makedirs(_LR_DIR, exist_ok=True)
+    path = os.path.join(_LR_DIR, re.sub(r"[^A-Za-z0-9]+", "_", sysdir + "_" + typ) + ".txt")
+    names = None
+    if os.path.exists(path) and now - os.path.getmtime(path) < _LR_TTL:
+        with open(path, encoding="utf-8") as f:
+            names = f.read().split("\n")
+    if names is None:
+        try:
+            url = _LR_BASE + urllib.parse.quote(sysdir) + "/" + typ + "/"
+            req = urllib.request.Request(url, headers={"User-Agent": "Sidecart"})
+            html = urllib.request.urlopen(req, timeout=20).read().decode("utf-8", "replace")
+            names = [urllib.parse.unquote(h) for h in re.findall(r'href="([^"?/]+\.png)"', html)]
+            with open(path + ".part", "w", encoding="utf-8") as f:
+                f.write("\n".join(names))
+            os.replace(path + ".part", path)
+        except Exception as e:
+            print("[sidecart_art] libretro list %s/%s: %s" % (sysdir, typ, e))
+            if os.path.exists(path):          # stale beats nothing
+                with open(path, encoding="utf-8") as f:
+                    names = f.read().split("\n")
+            else:
+                return {}
+    index = {}
+    for n in names:
+        if not n.endswith(".png"):
+            continue
+        bare = re.sub(r"\s*\([^)]*\)", "", n[:-4]).strip()
+        for k in _title_keys(bare)[:2]:
+            index.setdefault(k, []).append(n)
+    with _lock:
+        _lr_lists[key] = (now, index)
+    return index
+
+
+def _lr_score(name, region):
+    if _BAD_TAGS.search(name):
+        return -1
+    tags = _tag_regions(name)
+    if tags == {region}:
+        s = 100
+    elif region in tags:
+        s = 80
+    elif "world" in tags:
+        s = 60
+    else:
+        return -1
+    s -= 2 * name.count("(")                   # plainest release first
+    if re.search(r"\(Rev", name, re.I):
+        s -= 1
+    return s
+
+
+def _lr_find(system, game, kind, region):
+    typ = _LR_TYPE.get(kind)
+    if not typ:
+        return None
+    dirs = _SYSTEM_EXTRA.get(system, []) + [_LR_SYSTEMS[p] for p in _SYSTEMS.get(system, []) if p in _LR_SYSTEMS]
+    keys = _title_keys(game)[:3]
+    for d in dict.fromkeys(dirs):
+        index = _lr_list(d, typ)
+        best, best_s = None, -1
+        for k in keys:
+            for n in index.get(k, []):
+                sc = _lr_score(n, region)
+                if sc > best_s:
+                    best, best_s = n, sc
+            if best:
+                break
+        if best:
+            return d, typ, best
+    return None
+
+
+class _PngImage(ctypes.Structure):
+    _fields_ = [("opaque", ctypes.c_void_p), ("version", ctypes.c_uint32), ("width", ctypes.c_uint32),
+                ("height", ctypes.c_uint32), ("format", ctypes.c_uint32), ("flags", ctypes.c_uint32),
+                ("colormap_entries", ctypes.c_uint32), ("warning_or_error", ctypes.c_uint32),
+                ("message", ctypes.c_char * 64)]
+
+
+def _png_to_rgb(data):
+    """(rgb buffer, width, height) through libpng's simplified API."""
+    png = _libs.get("png")
+    if png is None:
+        png = ctypes.CDLL("libpng16.so.16")
+        png.png_image_begin_read_from_memory.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t]
+        png.png_image_finish_read.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+                                              ctypes.c_int32, ctypes.c_void_p]
+        png.png_image_free.argtypes = [ctypes.c_void_p]
+        _libs["png"] = png
+    img = _PngImage()
+    img.version = 1                                      # PNG_IMAGE_VERSION
+    buf = ctypes.create_string_buffer(data, len(data))
+    if not png.png_image_begin_read_from_memory(ctypes.byref(img), buf, len(data)):
+        return None
+    img.format = 2                                       # PNG_FORMAT_RGB
+    w, h = img.width, img.height
+    out = ctypes.create_string_buffer(w * h * 3)
+    bg = (ctypes.c_uint16 * 4)(0, 0, 0, 0)               # png_color: transparency -> black
+    if not png.png_image_finish_read(ctypes.byref(img), bg, out, 0, None):
+        png.png_image_free(ctypes.byref(img))
+        return None
+    return out, w, h
+
+
+def _rgb_to_jpeg(px, w, h):
+    tj = _libs["tj"]
+    handle = tj.tjInitCompress()
+    out, size = ctypes.POINTER(ctypes.c_uint8)(), ctypes.c_ulong(0)
+    rc = tj.tjCompress2(handle, px, w, 0, h, 0, ctypes.byref(out), ctypes.byref(size), 2, 88, 0)
+    jpg = ctypes.string_at(out, size.value) if rc == 0 else None
+    if out:
+        tj.tjFree(out)
+    tj.tjDestroy(handle)
+    return jpg
+
+
+def find_regional(system, game, kind):
+    """libretro's picture of this game for the wanted region, as a JPEG
+    path; None when no region is wanted or libretro has none for it."""
+    region = wanted_region(game)
+    if not region or kind not in _LR_TYPE or not _load_libs():
+        return None
+    hit = _lr_find(system, game, kind, region)
+    if not hit:
+        return None
+    d, typ, name = hit
+    out_dir = os.path.join(_JPG_DIR, "lr")
+    os.makedirs(out_dir, exist_ok=True)
+    out = os.path.join(out_dir, re.sub(r"[^A-Za-z0-9]+", "_", "%s_%s_%s" % (d, typ, name[:-4]))[:180] + ".jpg")
+    if os.path.exists(out):
+        return out
+    miss = out + ".none"
+    if os.path.exists(miss) and time.time() - os.path.getmtime(miss) < _LR_TTL:
+        return None
+    try:
+        # GitHub holds every file; the thumbnails site lists a few it no longer serves.
+        urls = ["https://raw.githubusercontent.com/libretro-thumbnails/%s/master/%s/%s"
+                % (d.replace(" ", "_"), typ, urllib.parse.quote(name)),
+                _LR_BASE + urllib.parse.quote(d) + "/" + typ + "/" + urllib.parse.quote(name)]
+        data, err = None, None
+        for url in urls:
+            try:
+                req = urllib.request.Request(url, headers={"User-Agent": "Sidecart"})
+                data = urllib.request.urlopen(req, timeout=20).read()
+                break
+            except Exception as e:
+                err = e
+        if data is None:
+            raise err
+        dec = _png_to_rgb(data)
+        jpg = _rgb_to_jpeg(*dec) if dec else None
+        if not jpg:
+            raise ValueError("could not convert")
+        with open(out + ".part", "wb") as f:
+            f.write(jpg)
+        os.replace(out + ".part", out)
+        print("[sidecart_art] libretro %s -> %s" % (name, os.path.basename(out)))
+        return out
+    except Exception as e:
+        print("[sidecart_art] libretro %s: %s" % (name, e))
+        open(miss, "w").close()
+        return None
+
+
+# ---------------------------------------------------------------------------
 # WebP -> JPEG
 # ---------------------------------------------------------------------------
 
@@ -240,7 +534,15 @@ def _webp_to_jpeg(data):
 
 def find_art(system, game, kind):
     """Path of the JPEG for (system, game, kind), converting it the first
-    time; None when Save Point has no such picture or WebP is unavailable."""
+    time; None when Save Point has no such picture or WebP is unavailable.
+    With a region wanted, libretro's regional picture comes first."""
+    try:
+        reg = find_regional(system, game, kind)
+    except Exception as e:
+        print("[sidecart_art] regional %s: %s" % (game, e))
+        reg = None
+    if reg:
+        return reg
     src = _find_webp(system, game, kind)
     if not src or not _load_libs():
         return None
@@ -272,4 +574,5 @@ def get_art(system, game, kind):
 
 def art_status():
     folder, names = _names()
-    return {"folder": folder or "", "pictures": len(names), "webp": bool(_load_libs())}
+    return {"folder": folder or "", "pictures": len(names), "webp": bool(_load_libs()),
+            "region": get_region()}

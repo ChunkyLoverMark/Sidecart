@@ -62,6 +62,8 @@ except Exception as _sc_e:
 # Sidecart: pictures from the Save Point app's NAS folder (SavePointArt).
 try:
     from sidecart_art import find_art as _sc_find_art, get_art as _sc_get_art, art_status as _sc_art_status
+    from sidecart_art import find_regional as _sc_find_regional, set_region as _sc_set_region
+    from sidecart_art import wanted_region as _sc_wanted_region
     _SIDECART_ART = True
 except Exception as _sca_e:
     _SIDECART_ART = False
@@ -2932,24 +2934,42 @@ class MiSTerStatusHandler(BaseHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(data)
         elif path == '/sidecart/art':
-            # ?core=&game=&kind=box|cart|title|snap|bg (or ?status=1)
+            # ?core=&game=&kind=box|cart|title|snap|bg, ?status=1,
+            # ?setregion=auto|pal|ntsc|japan, or kind=region (pal/ntsc/japan or empty)
             from urllib.parse import parse_qs
             q = parse_qs(parsed_path.query)
             a = lambda k, dflt='': q.get(k, [dflt])[0]
             if not _SIDECART_ART:
                 self.send_error_response(404, 'Save Point pictures unavailable')
+            elif a('setregion'):
+                if _sc_set_region(a('setregion')):
+                    self.send_json_response(_sc_art_status())
+                else:
+                    self.send_error_response(400, 'region must be auto, pal, ntsc or japan')
             elif a('status') == '1':
                 self.send_json_response(_sc_art_status())
+            elif a('kind') == 'region':
+                self.send_text_response(_sc_wanted_region(a('game')) or '')
             else:
-                data = _sc_get_art(a('core'), a('game'), a('kind', 'box'))
-                if data is None:
+                p = _sc_find_art(a('core'), a('game'), a('kind', 'box'))
+                if not p:
                     self.send_error_response(404, 'No Save Point picture')
                 else:
-                    self.send_response(200)
-                    self.send_header('Content-type', 'image/jpeg')
-                    self.send_header('Content-Length', str(len(data)))
-                    self.end_headers()
-                    self.wfile.write(data)
+                    etag = '"%s"' % (_pack_etag(p) or '')
+                    if etag != '""' and etag in [t.strip() for t in self.headers.get('If-None-Match', '').split(',')]:
+                        self.send_response(304)
+                        self.send_header('ETag', etag)
+                        self.end_headers()
+                    else:
+                        with open(p, 'rb') as fh:
+                            data = fh.read()
+                        self.send_response(200)
+                        self.send_header('Content-type', 'image/jpeg')
+                        self.send_header('Content-Length', str(len(data)))
+                        if etag != '""':
+                            self.send_header('ETag', etag)
+                        self.end_headers()
+                        self.wfile.write(data)
         elif path in ('/sidecart/manual/info', '/sidecart/manual/page'):
             from urllib.parse import parse_qs
             q = parse_qs(parsed_path.query)
@@ -4668,6 +4688,19 @@ class MiSTerStatusHandler(BaseHTTPRequestHandler):
         # name lookup has already missed.
         if not image_path:
             image_path = self._pack_by_hash(seq_at_start, media)
+
+        # Sidecart: with a region chosen (PAL / NTSC / Japan), that region's
+        # picture from libretro beats a pack picture of unknown region.
+        if _SIDECART_ART:
+            with _state_lock:
+                sc_system = _state.get('game_system') or _state.get('core', '')
+                sc_game = _state.get('game', '')
+            kind = {'artwork': 'box', 'snap': 'snap', 'title': 'title'}.get(media)
+            if kind and sc_game:
+                try:
+                    image_path = _sc_find_regional(sc_system, sc_game, kind) or image_path
+                except Exception as e:
+                    print(f"[sidecart_art] {sc_game}: {e}")
 
         # Sidecart: no pack image, so try the Save Point app's NAS pictures
         # before the display falls back to ScreenScraper.
