@@ -1,0 +1,10 @@
+{
+  "version": "1.0.0",
+  "boards": {
+    "guition10inch_v3": {
+      "file": "guition10inch_v3.bin",
+      "size": 1777312,
+      "md5": "d1633244788d3e8cc2af64217766ebc9"
+    }
+  }
+}
