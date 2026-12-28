@@ -232,11 +232,17 @@ def _db_entries(slug):
     return entries
 
 
+# The Save Point app's manuals on the NAS ("<share>/SavePointManuals/SNES/...",
+# the same layout as docs/), through Save Point's own mount of the share.
+_SP_MANUALS = ['/tmp/savepoint_nas/SavePointManuals']
+
+
 def _local_pdfs(folders):
     out = []
-    for root in _ROOTS:
+    bases = [os.path.join(root, 'docs') for root in _ROOTS] + _SP_MANUALS
+    for docs in bases:
         for folder in folders:
-            base = os.path.join(root, 'docs', folder)
+            base = os.path.join(docs, folder)
             if not os.path.isdir(base):
                 continue
             for dp, _dn, fn in os.walk(base):

@@ -59,6 +59,14 @@ except Exception as _sc_e:
     _SIDECART_RA = False
     print(f"ℹ️ sidecart_ra not loaded ({_sc_e}); /sidecart/ra disabled")
 
+# Sidecart: pictures from the Save Point app's NAS folder (SavePointArt).
+try:
+    from sidecart_art import find_art as _sc_find_art, get_art as _sc_get_art, art_status as _sc_art_status
+    _SIDECART_ART = True
+except Exception as _sca_e:
+    _SIDECART_ART = False
+    print(f"ℹ️ sidecart_art not loaded ({_sca_e}); Save Point pictures disabled")
+
 # Sidecart: game manuals and guides for the game screen's tabs.
 try:
     from sidecart_manual import get_manual_info, get_manual_page
@@ -2923,6 +2931,25 @@ class MiSTerStatusHandler(BaseHTTPRequestHandler):
                 self.send_header('Content-Length', str(len(data)))
                 self.end_headers()
                 self.wfile.write(data)
+        elif path == '/sidecart/art':
+            # ?core=&game=&kind=box|cart|title|snap|bg (or ?status=1)
+            from urllib.parse import parse_qs
+            q = parse_qs(parsed_path.query)
+            a = lambda k, dflt='': q.get(k, [dflt])[0]
+            if not _SIDECART_ART:
+                self.send_error_response(404, 'Save Point pictures unavailable')
+            elif a('status') == '1':
+                self.send_json_response(_sc_art_status())
+            else:
+                data = _sc_get_art(a('core'), a('game'), a('kind', 'box'))
+                if data is None:
+                    self.send_error_response(404, 'No Save Point picture')
+                else:
+                    self.send_response(200)
+                    self.send_header('Content-type', 'image/jpeg')
+                    self.send_header('Content-Length', str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
         elif path in ('/sidecart/manual/info', '/sidecart/manual/page'):
             from urllib.parse import parse_qs
             q = parse_qs(parsed_path.query)
@@ -4641,6 +4668,19 @@ class MiSTerStatusHandler(BaseHTTPRequestHandler):
         # name lookup has already missed.
         if not image_path:
             image_path = self._pack_by_hash(seq_at_start, media)
+
+        # Sidecart: no pack image, so try the Save Point app's NAS pictures
+        # before the display falls back to ScreenScraper.
+        if (not image_path or not os.path.isfile(image_path)) and _SIDECART_ART:
+            with _state_lock:
+                sc_system = _state.get('game_system') or _state.get('core', '')
+                sc_game = _state.get('game', '')
+            kind = {'artwork': 'box', 'snap': 'snap', 'title': 'title'}.get(media)
+            if kind and sc_game:
+                try:
+                    image_path = _sc_find_art(sc_system, sc_game, kind) or image_path
+                except Exception as e:
+                    print(f"[sidecart_art] {sc_game}: {e}")
 
         if not image_path or not os.path.isfile(image_path):
             self.send_error_response(404, 'No local %s for the loaded game' % media)
