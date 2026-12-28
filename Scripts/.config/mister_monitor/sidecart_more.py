@@ -269,3 +269,50 @@ def regions(system, game):
     except Exception:
         pass
     return out
+
+
+# ---------------------------------------------------------------------------
+# Every achievement of the running game, easiest first (the share of players
+# who have it), as tab-separated lines the tablet can parse cheaply:
+#   ok <TAB> total <TAB> earned
+#   e|l <TAB> points <TAB> percent <TAB> badge <TAB> title <TAB> description
+# ---------------------------------------------------------------------------
+
+def _clean(s, n):
+    s = "".join(c if 32 <= ord(c) < 127 else " " for c in str(s or ""))
+    return " ".join(s.split())[:n]
+
+
+def ralist(gid):
+    try:
+        gid = int(gid or 0)
+    except ValueError:
+        gid = 0
+    if not gid:
+        return "no_game\t0\t0\n"
+
+    def fetch():
+        import sidecart_ra as ra
+        from ra_status import _load_credentials
+        user, key = _load_credentials()
+        if not user:
+            return None
+        return ra._api_get("API_GetGameInfoAndUserProgress.php", {"z": user, "y": key, "u": user, "g": gid})
+
+    raw = _cached("ralist%d" % gid, 120, fetch)
+    if not isinstance(raw, dict):
+        return "unavailable\t0\t0\n"
+    players = max(1, int(raw.get("NumDistinctPlayers") or raw.get("NumDistinctPlayersCasual") or 1))
+    rows = []
+    for a in (raw.get("Achievements") or {}).values():
+        earned = bool(a.get("DateEarnedHardcore") or a.get("DateEarned"))
+        pct = min(100, int(a.get("NumAwarded") or 0) * 100 // players)
+        badge = "/Badge/%s%s.png" % (_clean(a.get("BadgeName"), 16), "" if earned else "_lock")
+        rows.append((-pct, int(a.get("Points") or 0), earned, badge,
+                     _clean(a.get("Title"), 60).replace("\t", " "),
+                     _clean(a.get("Description"), 140).replace("\t", " ")))
+    rows.sort(key=lambda r: (r[0], r[1]))          # most unlocked first, then fewest points
+    out = ["ok\t%d\t%d" % (len(rows), sum(1 for r in rows if r[2]))]
+    for npct, pts, earned, badge, title, desc in rows:
+        out.append("%s\t%d\t%d\t%s\t%s\t%s" % ("e" if earned else "l", pts, -npct, badge, title, desc))
+    return "\n".join(out) + "\n"

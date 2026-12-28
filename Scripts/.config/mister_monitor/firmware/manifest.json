@@ -1,5 +1,5 @@
 {
-  "version": "1.4.0",
+  "version": "1.4.1",
   "boards": {
     "guition10inch_v3": {
       "file": "guition10inch_v3.bin",
@@ -7,5 +7,5 @@
       "md5": "8f26cd4d30566fb298182fda55486eee"
     }
   },
-  "notes": "Achievements dashboard, live leaderboards, systems grid, stats and badges, box art by region, themes"
+  "notes": "NAS pictures without ScreenScraper, scrollable achievements easiest first, Run Update All button"
 }

@@ -39,7 +39,7 @@ from urllib.parse import urlparse
 # /status/version. Bump on every release, together with FIRMWARE_VERSION in
 # the sketches.
 # =============================================================================
-SERVER_VERSION = "1.4.0"   # Sidecart's own numbering (based on MiSTer Monitor 2.12.0)
+SERVER_VERSION = "1.4.1"   # Sidecart's own numbering (based on MiSTer Monitor 2.12.0)
 
 # RetroAchievements resolver (optional sibling module): if it is missing the
 # server still starts and the route reports the error.
@@ -3006,6 +3006,22 @@ class MiSTerStatusHandler(BaseHTTPRequestHandler):
                 gc = _state.get('game_system') or _state.get('core', '')
             try:
                 import sidecart_extras as _sx
+                if what == 'ralist':
+                    import sidecart_more as _sm
+                    gid = a('gid')
+                    if not gid:
+                        try:
+                            import ra_status as _ras
+                            gid = _ras._ra_context.get('game_id', 0)
+                        except Exception:
+                            gid = 0
+                    data = _sm.ralist(gid).encode('ascii', 'replace')
+                    self.send_response(200)
+                    self.send_header('Content-type', 'text/plain')
+                    self.send_header('Content-Length', str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                    return
                 if what == 'regionimg':
                     import sidecart_more as _sm
                     p = _sm.region_paths(gc if a('game', gm) == gm else a('core'), a('game') or gm).get(a('r'))

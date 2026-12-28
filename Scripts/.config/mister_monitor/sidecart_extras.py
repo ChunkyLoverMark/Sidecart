@@ -186,6 +186,20 @@ def quick(action, game_path=""):
                 return {"status": "no_game"}
             sh._rpc("launch", {"text": game_path}, timeout=30)
             return {"status": "ok", "did": "restart"}
+        if action == "update_all":
+            # Zaparoo runs the script the way the Scripts menu does, with its
+            # output on the TV; leaving a game first is part of that.
+            try:
+                sh._rpc("launch", {"text": "**mister.script:update_all.sh"}, timeout=30)
+            except Exception:
+                with open("/dev/MiSTer_cmd", "w") as f:
+                    f.write("load_core /media/fat/menu.rbf\n")
+                import subprocess, time as _t
+                _t.sleep(3)
+                subprocess.Popen(["/bin/bash", "/media/fat/Scripts/update_all.sh"],
+                                 stdout=open("/tmp/sidecart_update_all.log", "w"), stderr=subprocess.STDOUT,
+                                 start_new_session=True)
+            return {"status": "ok", "did": "update_all"}
         if action == "random":
             import random
             items = sh._shelf("random")
