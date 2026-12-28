@@ -40,7 +40,7 @@ from urllib.parse import urlparse
 # /status/version. Bump on every release, together with FIRMWARE_VERSION in
 # the sketches.
 # =============================================================================
-SERVER_VERSION = "1.4.2"   # Sidecart's own numbering (based on MiSTer Monitor 2.12.0)
+SERVER_VERSION = "1.4.3"   # Sidecart's own numbering (based on MiSTer Monitor 2.12.0)
 
 # RetroAchievements resolver (optional sibling module): if it is missing the
 # server still starts and the route reports the error.
@@ -3026,6 +3026,20 @@ class MiSTerStatusHandler(BaseHTTPRequestHandler):
                     self.end_headers()
                     self.wfile.write(data)
                     return
+                if what == 'statepic':
+                    import sidecart_more as _sm
+                    p = _sm.state_pic(gp or gm, a('slot', '1'))
+                    if not p:
+                        self.send_error_response(404, 'Not found')
+                    else:
+                        with open(p, 'rb') as fh:
+                            data = fh.read()
+                        self.send_response(200)
+                        self.send_header('Content-type', 'image/png')
+                        self.send_header('Content-Length', str(len(data)))
+                        self.end_headers()
+                        self.wfile.write(data)
+                    return
                 if what == 'cartart':
                     import sidecart_more as _sm
                     p = _sm.cart_art(a('sys'), a('game'), a('kind', 'box'))
@@ -3135,6 +3149,19 @@ class MiSTerStatusHandler(BaseHTTPRequestHandler):
                 elif what == 'keys':
                     import sidecart_keys as _sk
                     r = _sk.press(a('a'), a('slot', '1'))
+                    if a('a') == 'save' and r.get('status') == 'ok':
+                        import sidecart_more as _sm
+                        threading.Thread(target=_sm.capture_state, args=(gp or gm, a('slot', '1')),
+                                         daemon=True).start()
+                elif what == 'states':
+                    import sidecart_more as _sm
+                    r = _sm.states(gp or gm)
+                elif what == 'cartinfo':
+                    import sidecart_more as _sm
+                    r = _sm.cart_info(a('sys'), a('game'))
+                elif what == 'reindex':
+                    import sidecart_more as _sm
+                    r = _sm.reindex_now()
                 elif what == 'cartsearch':
                     import sidecart_more as _sm
                     r = _sm.cart_search(a('q'))
@@ -3171,6 +3198,11 @@ class MiSTerStatusHandler(BaseHTTPRequestHandler):
                 try:
                     import sidecart_extras as _sx
                     h.update(_sx.upstream())
+                except Exception:
+                    pass
+                try:
+                    import sidecart_more as _sm
+                    h.update(_sm.health_extra())
                 except Exception:
                     pass
                 self.send_json_response(h)
@@ -5119,6 +5151,14 @@ if __name__ == '__main__':
                 _sc_shelves.start_background()
             except Exception as e:
                 print(f"ℹ️ Sidecart background jobs not started: {e}")
+        try:
+            import sidecart_more
+            sidecart_more.start_background()   # weekly Zaparoo rebuild
+            import sidecart_keys
+            threading.Thread(target=lambda: (sidecart_keys._get("keys"), sidecart_keys._get("pad")),
+                             daemon=True).start()   # ready before the first tap
+        except Exception as e:
+            print(f"ℹ️ Sidecart weekly jobs not started: {e}")
         try:
             import sidecart_live
             sidecart_live.start()           # live leaderboards from the RA log

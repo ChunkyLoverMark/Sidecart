@@ -131,6 +131,7 @@ def _norm(s):
     s = unicodedata.normalize('NFKD', s).encode('ascii', 'ignore').decode()
     s = _KIND_RE.sub('', s)
     s = re.sub(r'^\[[^\]]*\]\s*', '', s)             # "[08.1] " pack prefixes
+    s = re.sub(r'[\s_\-]*\bMSU[\s_\-]?1?\b', ' ', s, flags=re.I)   # MSU-1 versions: the base game
     s = re.sub(r'\([^)]*\)|\[[^\]]*\]', ' ', s)      # (USA) [!] ...
     s = s.lower().replace('&', ' and ')
     s = re.sub(r'\bthe\b|\ba\b|\ban\b', ' ', s)

@@ -59,6 +59,13 @@ def _get(kind):
     return _dev[kind]
 
 
+def _emit_abs(fd, axis, value):
+    now = time.time()
+    sec = int(now)
+    usec = int((now - sec) * 1e6)
+    os.write(fd, struct.pack("llHHi", sec, usec, _EV_ABS, axis, value) + struct.pack("llHHi", sec, usec, _EV_SYN, 0, 0))
+
+
 def _emit(fd, code, value):
     now = time.time()
     sec = int(now)
@@ -100,6 +107,20 @@ def press(action, slot=1):
                 return {"status": "ok", "did": "ff", "ff": 1 if _ff_on else 0}
             elif action == "rewind":                   # held for 3 seconds
                 _tap(_get("pad"), [BTN_REW], hold=3.0)
+            elif action.startswith("pad_"):            # set-up screen: one press of any pad input
+                fd = _get("pad")
+                b = {"pad_a": BTN_EAST, "pad_b": BTN_SOUTH, "pad_start": BTN_START, "pad_select": BTN_SELECT,
+                     "pad_ff": BTN_FF, "pad_rew": BTN_REW}.get(action)
+                if b:
+                    _tap(fd, [b], hold=0.2)
+                else:
+                    axis, val = {"pad_up": (1, 0), "pad_down": (1, 255), "pad_left": (0, 0),
+                                 "pad_right": (0, 255)}.get(action, (None, None))
+                    if axis is None:
+                        return {"status": "unknown_action"}
+                    _emit_abs(fd, axis, val)
+                    time.sleep(0.2)
+                    _emit_abs(fd, axis, 128)
             else:
                 return {"status": "unknown_action"}
         return {"status": "ok", "did": action, "slot": slot, "ff": 1 if _ff_on else 0}

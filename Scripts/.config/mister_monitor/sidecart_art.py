@@ -157,6 +157,7 @@ def _title_keys(game):
     g = re.sub(r"\.(zip|7z|sfc|smc|nes|fds|gb|gbc|gba|vb|md|gen|smd|32x|bin|sms|sg|gg|n64|z64|v64|pce|sgx|"
                r"a26|a78|lnx|chd|cue|iso|mra|rom)$", "", g, flags=re.I)
     g = re.sub(r"^\[[^\]]*\]\s*", "", g)                       # "[08.1] " pack prefixes
+    g = re.sub(r"[\s_\-]*\bMSU[\s_\-]?1?\b", "", g, flags=re.I).strip()   # MSU-1 versions: the base game
     bare = re.sub(r"\s*[\(\[][^\)\]]*[\)\]]", "", g).strip()  # no (USA) [!] tags
     keys = [_alnum(bare)]
     # "Legend of Zelda, The - ..." <-> "The Legend of Zelda - ..."

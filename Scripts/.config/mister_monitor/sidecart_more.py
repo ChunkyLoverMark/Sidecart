@@ -7,6 +7,7 @@ Every function returns a flat dict the tablet's simple JSON reader can use
 import datetime
 import os
 import random
+import re
 import threading
 import time
 
@@ -357,3 +358,186 @@ def cart_art(sysid, game, kind="box"):
     except Exception:
         p = None
     return p if p and os.path.exists(p) else None
+
+
+def cart_info(sysid, game):
+    """Year, genre, players, developer and publisher for a picked cart game,
+    from Zaparoo's tags (no ScreenScraper needed). Flat JSON."""
+    out = {"status": "not_found"}
+    if sysid not in CART_SYSTEMS or not game:
+        return out
+    try:
+        res = sh._rpc("media.search", {"query": game, "systems": [sysid], "maxResults": 10})
+    except Exception as e:
+        return {"status": "zaparoo_unavailable", "error": _ascii(e, 60)}
+    hits = res.get("results") or []
+    hit = next((r for r in hits if (r.get("name") or "").lower() == game.lower()), hits[0] if hits else None)
+    if not hit:
+        return out
+    e = sh._entry(hit["path"], hit.get("name"), sysid, hit)
+    out = {"status": "ok"}
+    for k in ("year", "genre", "players", "developer", "publisher"):
+        out[k] = _ascii(e.get(k, ""), 40)
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Save-state pictures: saving from the tablet also takes a MiSTer screenshot,
+# kept per game and slot, so the tablet can show what each slot holds.
+# ---------------------------------------------------------------------------
+
+_STATES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sidecart_states.json")
+_SHOTS = "/media/fat/screenshots"
+
+
+def _load_states():
+    try:
+        import json
+        with open(_STATES, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_states(d):
+    import json
+    with open(_STATES + ".part", "w", encoding="utf-8") as f:
+        json.dump(d, f)
+    os.replace(_STATES + ".part", _STATES)
+
+
+def capture_state(game_key, slot):
+    """Called just after a save-state key press: screenshot, remember it."""
+    if not game_key:
+        return
+    tag = "sidecart_slot%d" % int(slot)
+    t0 = time.time()
+    time.sleep(0.8)                                   # the core shows the frame it saved
+    try:
+        with open("/dev/MiSTer_cmd", "w") as f:
+            f.write("screenshot %s\n" % tag)
+    except OSError:
+        return
+    shot = None
+    for _ in range(20):
+        time.sleep(0.5)
+        try:
+            for core in os.listdir(_SHOTS):
+                d = os.path.join(_SHOTS, core)
+                for n in os.listdir(d):
+                    p = os.path.join(d, n)
+                    if n.endswith("-%s.png" % tag) and os.path.getmtime(p) >= t0 - 1:
+                        shot = p
+        except OSError:
+            pass
+        if shot:
+            break
+    with _lock:
+        d = _load_states()
+        g = d.setdefault(game_key, {})
+        old = (g.get(str(slot)) or {}).get("shot")
+        if old and old != shot and os.path.basename(old).endswith("-%s.png" % tag):
+            try:
+                os.remove(old)                        # only Sidecart's own slot picture
+            except OSError:
+                pass
+        g[str(slot)] = {"t": int(time.time()), "shot": shot or ""}
+        _save_states(d)
+
+
+def states(game_key):
+    d = _load_states().get(game_key or "", {})
+    out = {"status": "ok"}
+    now = time.time()
+    for s in range(1, 5):
+        e = d.get(str(s)) or {}
+        out["s%d" % s] = 1 if e else 0
+        out["s%d_mins" % s] = int((now - e.get("t", now)) // 60) if e else -1
+        out["s%d_pic" % s] = 1 if e.get("shot") and os.path.exists(e["shot"]) else 0
+    return out
+
+
+def state_pic(game_key, slot):
+    e = (_load_states().get(game_key or "", {}) or {}).get(str(slot)) or {}
+    p = e.get("shot")
+    return p if p and os.path.exists(p) else None
+
+
+# ---------------------------------------------------------------------------
+# Zaparoo's game list rebuilt once a week (at night, with no game running),
+# so games moved on the NAS never turn into "file not found".
+# ---------------------------------------------------------------------------
+
+_REINDEX = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sidecart_reindex.json")
+
+
+def _last_reindex():
+    try:
+        import json
+        with open(_REINDEX) as f:
+            return float(json.load(f).get("t", 0))
+    except (OSError, ValueError):
+        return 0.0
+
+
+def reindex_now():
+    import json
+    sh._rpc("media.generate", {}, timeout=30)
+    with open(_REINDEX, "w") as f:
+        json.dump({"t": time.time()}, f)
+    return {"status": "ok"}
+
+
+def _reindex_loop():
+    if not _last_reindex():                            # the rebuild done by hand on 2026-12-28 counts
+        try:
+            import json
+            with open(_REINDEX, "w") as f:
+                json.dump({"t": time.time()}, f)
+        except OSError:
+            pass
+    while True:
+        time.sleep(3600)
+        try:
+            hour = time.localtime().tm_hour
+            idle = not open("/tmp/ACTIVEGAME").read().strip() if os.path.exists("/tmp/ACTIVEGAME") else True
+            core = open("/tmp/CORENAME").read().strip() if os.path.exists("/tmp/CORENAME") else ""
+            if (time.time() - _last_reindex() > 7 * 86400 and 2 <= hour <= 6
+                    and (core == "MENU" or idle)):
+                print("[sidecart] weekly Zaparoo rebuild")
+                reindex_now()
+        except Exception as e:
+            print("[sidecart] reindex: %s" % e)
+
+
+_bg = False
+
+
+def start_background():
+    global _bg
+    if _bg:
+        return
+    _bg = True
+    threading.Thread(target=_reindex_loop, daemon=True, name="sidecart-reindex").start()
+
+
+def health_extra():
+    out = {}
+    t = _last_reindex()
+    out["reindex_days"] = int((time.time() - t) // 86400) if t else -1
+    try:
+        names = []
+        for n in os.listdir("/sys/class/input"):
+            p = os.path.join("/sys/class/input", n, "name")
+            if os.path.exists(p):
+                names.append(open(p).read().strip())
+        out["keys_ready"] = 1 if "Sidecart Keys" in names else 0
+    except OSError:
+        out["keys_ready"] = 0
+    try:
+        cfg = open("/media/fat/retroachievements.cfg").read()
+        out["ra_debug"] = 1 if re.search(r"^\s*debug\s*=\s*1", cfg, re.M) else 0
+    except OSError:
+        out["ra_debug"] = 0
+    return out
