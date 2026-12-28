@@ -39,7 +39,7 @@ from urllib.parse import urlparse
 # /status/version. Bump on every release, together with FIRMWARE_VERSION in
 # the sketches.
 # =============================================================================
-SERVER_VERSION = "1.0.0"   # Sidecart's own numbering (based on MiSTer Monitor 2.12.0)
+SERVER_VERSION = "1.1.0"   # Sidecart's own numbering (based on MiSTer Monitor 2.12.0)
 
 # RetroAchievements resolver (optional sibling module): if it is missing the
 # server still starts and the route reports the error.
@@ -694,7 +694,35 @@ def _commit_state(core, game, game_path, is_arcade, event, core_raw='', game_sys
             _state[media + '_path'] = path
             _state[media + '_seq'] = seq_now
     print(f"✅ State committed (seq={seq_now}, {event}): core='{core}' game='{game}' arcade={is_arcade}")
+    if game:
+        threading.Thread(target=_sidecart_prefetch, args=(game_system or core, game, game_path),
+                         daemon=True).start()
     return True
+
+
+def _sidecart_prefetch(system, game, game_path):
+    """Warm everything the tablet's game screen will ask for, so each tab
+    answers from the cache instead of waiting on the NAS or the internet."""
+    time.sleep(1.5)
+    jobs = []
+    if _SIDECART_ART:
+        for kind in ('box', 'cart', 'bg', 'snap', 'title'):
+            jobs.append(lambda k=kind: _sc_find_art(system, game, k))
+    if _SIDECART_MANUAL:
+        jobs.append(lambda: get_manual_info(system, game, 'manual', 0))
+        jobs.append(lambda: get_manual_info(system, game, 'guide', 0))
+    try:
+        from sidecart_cheats import get_cheats
+        jobs.append(lambda: get_cheats(game_path))
+    except Exception:
+        pass
+    t0 = time.time()
+    for j in jobs:
+        try:
+            j()
+        except Exception as e:
+            print(f"ℹ️ Prefetch step failed: {e}")
+    print(f"⚡ Sidecart prefetch done for '{game}' in {time.time() - t0:.1f}s")
 
 # --- Background watcher thread: monitors /tmp/ files via inotifywait -------
 _WATCHED_FILES = [
@@ -2916,8 +2944,8 @@ class MiSTerStatusHandler(BaseHTTPRequestHandler):
         elif path == '/sidecart/ra/library':
             from urllib.parse import parse_qs
             if _SIDECART_RA:
-                i = parse_qs(parsed_path.query).get('i', ['0'])[0]
-                self.send_json_response(get_library_card(i))
+                q = parse_qs(parsed_path.query)
+                self.send_json_response(get_library_card(q.get('i', ['0'])[0], q.get('o', [''])[0]))
             else:
                 self.send_json_response({'status': 'module_unavailable',
                                          'timestamp': int(time.time())})
@@ -2950,6 +2978,41 @@ class MiSTerStatusHandler(BaseHTTPRequestHandler):
                 self.send_json_response(get_cheats(gp))
             except Exception as e:
                 self.send_json_response({'status': 'error', 'error': str(e)[:80]})
+        elif path in ('/sidecart/search', '/sidecart/week', '/sidecart/health', '/sidecart/backup'):
+            from urllib.parse import parse_qs
+            q = parse_qs(parsed_path.query)
+            if not _SIDECART_SHELVES:
+                self.send_json_response({'status': 'unavailable'})
+            elif path == '/sidecart/search':
+                self.send_json_response(_sc_shelves.search(q.get('q', [''])[0]))
+            elif path == '/sidecart/week':
+                wk = None
+                try:
+                    from sidecart_ra import week_achievements
+                    wk = week_achievements
+                except Exception:
+                    pass
+                self.send_json_response(_sc_shelves.week_summary(wk))
+            elif path == '/sidecart/health':
+                creds = None
+                try:
+                    from ra_status import _load_credentials as creds
+                except Exception:
+                    pass
+                self.send_json_response(_sc_shelves.health(
+                    _sc_art_status if _SIDECART_ART else None, creds, SERVER_VERSION))
+            else:
+                # /sidecart/backup?run=1 — copy the tablet's config.ini (fetched
+                # from the tablet that asked) plus Sidecart's own files to the NAS.
+                try:
+                    import urllib.request as _ur
+                    ip = self.client_address[0]
+                    data = _ur.urlopen(f"http://{ip}:8080/files/download?path=/config.ini", timeout=8).read()
+                    if data and b'[' in data[:4000]:
+                        _sc_shelves.save_tablet_config(data)
+                except Exception as e:
+                    print(f"ℹ️ Tablet config not fetched: {e}")
+                self.send_json_response(_sc_shelves.backup_now())
         elif path == '/sidecart/playstats':
             # The running game: session and total play time, save states.
             with _state_lock:
@@ -4870,6 +4933,11 @@ if __name__ == '__main__':
                 start_ra_polling(lambda: (_state, _state_lock))
             except Exception as e:
                 print(f"ℹ️ RA polling not started: {e}")
+        if _SIDECART_SHELVES:
+            try:
+                _sc_shelves.start_background()
+            except Exception as e:
+                print(f"ℹ️ Sidecart background jobs not started: {e}")
         server = ThreadingHTTPServer(('', 8081), MiSTerStatusHandler)
         print("MiSTer Monitor Status Server v2 - port 8081")
         print(f"Version: {SERVER_VERSION}")

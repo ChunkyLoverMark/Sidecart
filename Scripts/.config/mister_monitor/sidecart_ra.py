@@ -140,8 +140,9 @@ def _days_ago(day):
     return max(0, (datetime.date.today() - d).days)
 
 
-def get_library_card(index):
-    """One card of the library, wrapping round. Flat JSON."""
+def get_library_card(index, order=""):
+    """One card of the library, wrapping round. Flat JSON. order="hunt" lists
+    only started, unmastered games, closest to mastery first."""
     out = {"status": "ok", "count": 0, "index": 0, "timestamp": int(time.time())}
     user, key = _load_credentials()
     if not user:
@@ -151,6 +152,9 @@ def get_library_card(index):
     if games is None:
         out["status"] = "api_error"
         return out
+    if order == "hunt":
+        games = sorted([g for g in games if 0 < g["earned"] < g["total"]],
+                       key=lambda g: (g["total"] - g["earned"], -g["earned"]))
     if not games:
         out["status"] = "empty"
         return out
@@ -166,6 +170,7 @@ def get_library_card(index):
         "g_earned_hc": g["earned_hc"], "g_points": g["points"],
         "g_points_total": g["points_total"], "g_last": g["last"],
         "g_icon": g["icon"], "g_boxart": g["boxart"], "g_last_days": _days_ago(g["last"]),
+        "g_left": g["total"] - g["earned"],
     })
     earned, locked = _get_earned(g["gid"], user, key) if g["total"] else ([], [])
     # Up to four rows: two most recent earned, then still-to-earn picked at
@@ -450,3 +455,19 @@ def get_ra_image(path):
     except OSError:
         pass   # serving still works without the cache
     return data, None
+
+
+# --- This week, for the weekly summary card ------------------------------------
+
+def week_achievements():
+    """(count, points, [titles]) earned in the last 7 days, or None."""
+    user, key = _load_credentials()
+    if not user:
+        return None
+    now = int(time.time())
+    raw = _api_get("API_GetAchievementsEarnedBetween.php",
+                   {"z": user, "y": key, "u": user, "f": now - 7 * 86400, "t": now})
+    if not isinstance(raw, list):
+        return None
+    pts = sum(int(a.get("Points") or 0) for a in raw)
+    return len(raw), pts, [_ascii(a.get("Title"), 40) for a in raw[:3]]

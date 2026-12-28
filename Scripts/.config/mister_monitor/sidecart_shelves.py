@@ -59,8 +59,11 @@ SHELF_TITLES = {
     "season": "",              # set by the season
     "dusty": "GATHERING DUST",
     "random": "RANDOM PICKS",
+    "hunt": "ALMOST MASTERED",
+    "coop": "TWO PLAYERS",
+    "search": "SEARCH",
 }
-SHELF_ORDER = ["ra", "recent", "favs", "season", "dusty", "random"]
+SHELF_ORDER = ["ra", "hunt", "recent", "favs", "season", "coop", "dusty", "random"]
 
 # Zaparoo system id -> (name the display and sidecart_art use, short name)
 SYSTEMS = {
@@ -312,7 +315,40 @@ def _random_entries(n=_RANDOM_N):
     return out
 
 
+def _coop_entries(n=_RANDOM_N):
+    out, seen = [], set()
+    for tag in ("players:coop", "players:2", "players:4"):
+        cursor = None
+        for _ in range(4):
+            params = {"query": "", "systems": _PICK_SYSTEMS, "tags": [tag], "maxResults": 100}
+            if cursor:
+                params["cursor"] = cursor
+            try:
+                res = _rpc("media.search", params)
+            except Exception:
+                break
+            for r in res.get("results") or []:
+                tags = {(t.get("type"), t.get("tag")) for t in r.get("tags") or []}
+                if not ({("players", "coop"), ("players", "2"), ("players", "4")} & tags):
+                    continue                           # the filter is only a hint
+                key = (r["system"]["id"], (r.get("name") or "").lower())
+                if key in seen or re.search(r"\b(hack|proto|beta|demo)\b", r["path"], re.I):
+                    continue
+                seen.add(key)
+                out.append(_entry(r["path"], r.get("name"), r["system"]["id"], r))
+            pg = res.get("pagination") or {}
+            cursor = pg.get("nextCursor")
+            if not pg.get("hasNextPage"):
+                break
+    random.shuffle(out)
+    return out[:40]
+
+
 def _build(shelf):
+    if shelf == "coop":
+        return _coop_entries()
+    if shelf == "search":
+        return _cache.get("search", (0, []))[1]
     if shelf == "recent":
         return [_with_play(r[0], r) for r in _history()[:40]]
     if shelf == "dusty":
@@ -345,7 +381,7 @@ def _shelf(shelf, fresh=False):
     now = time.time()
     with _lock:
         hit = _cache.get(shelf)
-        ttl = 60 if shelf in ("recent", "favs") else _CACHE_TTL
+        ttl = 60 if shelf in ("recent", "favs") else (10 ** 9 if shelf == "search" else _CACHE_TTL)
         if hit and not fresh and now - hit[0] < ttl:
             return hit[1]
     items = _safe(lambda: _build(shelf), [])
@@ -355,10 +391,10 @@ def _shelf(shelf, fresh=False):
 
 
 def shelves():
-    """Shelves with something on them, in order. 'ra' is always offered; the
-    display finds out itself whether the RetroAchievements library is empty."""
-    out = ["ra"]
-    for s in SHELF_ORDER[1:]:
+    """Shelves with something on them, in order. 'ra' and 'hunt' come from the
+    RetroAchievements library, which the display asks about itself."""
+    out = ["ra", "hunt"]
+    for s in SHELF_ORDER[2:]:
         if _shelf(s):
             out.append(s)
     return out
@@ -483,3 +519,208 @@ def play_stats(path):
     except OSError:
         pass
     return out
+
+
+
+# ---------------------------------------------------------------------------
+# Search: results become the "search" shelf, so cards, art and launching
+# work through the same routes as every other shelf.
+# ---------------------------------------------------------------------------
+
+def search(query):
+    q = (query or "").strip()
+    out = {"status": "ok", "count": 0, "query": q[:40]}
+    if len(q) < 2:
+        out["status"] = "too_short"
+        return out
+    items, seen = [], set()
+    try:
+        res = _rpc("media.search", {"query": q, "systems": list(SYSTEMS), "maxResults": 60})
+        for r in res.get("results") or []:
+            key = (r["system"]["id"], (r.get("name") or "").lower())
+            if key in seen:
+                continue
+            seen.add(key)
+            items.append(_entry(r["path"], r.get("name"), r["system"]["id"], r))
+    except Exception as e:
+        out["status"] = "zaparoo_unavailable"
+        out["error"] = str(e)[:60]
+        return out
+    with _lock:
+        _cache["search"] = (time.time(), items)
+    SHELF_TITLES["search"] = ('SEARCH: %s' % q[:20].replace('"', '')).upper()
+    out["count"] = len(items)
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Weekly summary
+# ---------------------------------------------------------------------------
+
+def week_summary(ra_week=None):
+    out = {"status": "ok", "games": 0, "seconds": 0, "sessions": 0, "top": "", "top_seconds": 0,
+           "ach": -1, "ach_points": 0}
+    cut = datetime.datetime.utcnow() - datetime.timedelta(days=7)
+    per = {}
+    try:
+        cursor = None
+        for _ in range(10):
+            params = {"limit": 100}
+            if cursor:
+                params["cursor"] = cursor
+            res = _rpc("media.history", params)
+            for h in res.get("entries") or []:
+                try:
+                    ended = datetime.datetime.strptime((h.get("endedAt") or "")[:19], "%Y-%m-%dT%H:%M:%S")
+                except ValueError:
+                    continue
+                if ended < cut:
+                    continue
+                name = h.get("mediaName") or ""
+                per[name] = per.get(name, 0) + int(h.get("playTime") or 0)
+                out["sessions"] += 1
+            pg = res.get("pagination") or {}
+            cursor = pg.get("nextCursor")
+            if not pg.get("hasNextPage"):
+                break
+    except Exception as e:
+        out["status"] = "zaparoo_unavailable"
+    out["games"] = len(per)
+    out["seconds"] = sum(per.values())
+    if per:
+        top = max(per, key=per.get)
+        out["top"], out["top_seconds"] = top[:60], per[top]
+    if ra_week:
+        try:
+            w = ra_week()
+            if w:
+                out["ach"], out["ach_points"] = w[0], w[1]
+                for i, t in enumerate(w[2]):
+                    out["ach%d" % i] = t
+        except Exception:
+            pass
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Health check
+# ---------------------------------------------------------------------------
+
+_health_cache = {"t": 0, "data": None}
+
+
+def health(art_status=None, ra_creds=None, version=""):
+    now = time.time()
+    if _health_cache["data"] and now - _health_cache["t"] < 60:
+        return _health_cache["data"]
+    out = {"status": "ok", "server": version}
+    try:
+        db = _rpc("media", timeout=5).get("database") or {}
+        out["zaparoo"] = 1
+        out["zaparoo_games"] = int(db.get("totalMedia") or 0)
+    except Exception:
+        out["zaparoo"] = 0
+    try:
+        a = art_status() if art_status else {}
+        out["nas_art"] = 1 if a.get("pictures") else 0
+        out["nas_pictures"] = a.get("pictures", 0)
+    except Exception:
+        out["nas_art"] = 0
+    for name, url in (("libretro", "https://thumbnails.libretro.com/"),
+                      ("retroachievements", "https://retroachievements.org/"),
+                      ("archive", "https://archive.org/")):
+        try:
+            req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "Sidecart"})
+            urllib.request.urlopen(req, timeout=6)
+            out[name] = 1
+        except Exception as e:
+            out[name] = 1 if getattr(e, "code", 0) in (403, 405) else 0
+    try:
+        out["ra_login"] = 1 if (ra_creds and ra_creds()[0]) else 0
+    except Exception:
+        out["ra_login"] = 0
+    out["cheats"] = 1 if os.path.isdir("/media/fat/cheats") else 0
+    out["manuals"] = 1 if os.path.isdir("/media/fat/docs") else 0
+    try:
+        st = os.statvfs("/media/fat")
+        out["sd_free_mb"] = int(st.f_bavail * st.f_frsize / 1048576)
+    except OSError:
+        out["sd_free_mb"] = -1
+    out["backup"] = _last_backup()
+    _health_cache.update(t=now, data=out)
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Backups: Sidecart's own files, nightly, to the NAS when it can be written
+# ---------------------------------------------------------------------------
+
+_BACKUP_FILES = ["sidecart_favourites.json", "sidecart_settings.json", "tablet_config.ini"]
+_BACKUP_KEEP = 14
+
+
+def _backup_root():
+    for d in ("/media/fat/cifs/games", "/media/fat/cifs"):
+        if os.path.isdir(d) and os.access(d, os.W_OK):
+            return os.path.join(d, "_Sidecart Backup")
+    return os.path.join(_HERE, "backups")
+
+
+def _last_backup():
+    root = _backup_root()
+    try:
+        days = sorted(d for d in os.listdir(root) if re.match(r"\d{4}-\d{2}-\d{2}$", d))
+        return days[-1] if days else ""
+    except OSError:
+        return ""
+
+
+def backup_now():
+    import shutil
+    root = _backup_root()
+    day = datetime.date.today().isoformat()
+    dest = os.path.join(root, day)
+    try:
+        os.makedirs(dest, exist_ok=True)
+        copied = 0
+        for f in _BACKUP_FILES:
+            src = os.path.join(_HERE, f)
+            if os.path.exists(src):
+                shutil.copy2(src, os.path.join(dest, f))
+                copied += 1
+        days = sorted(d for d in os.listdir(root) if re.match(r"\d{4}-\d{2}-\d{2}$", d))
+        for old in days[:-_BACKUP_KEEP]:
+            shutil.rmtree(os.path.join(root, old), ignore_errors=True)
+        _health_cache["t"] = 0
+        return {"status": "ok", "folder": dest, "files": copied}
+    except OSError as e:
+        return {"status": "failed", "error": str(e)[:80]}
+
+
+def save_tablet_config(data):
+    """The tablet sends its config.ini once a day so it is backed up too."""
+    if not data or len(data) > 65536:
+        return False
+    with open(os.path.join(_HERE, "tablet_config.ini.part"), "wb") as f:
+        f.write(data)
+    os.replace(os.path.join(_HERE, "tablet_config.ini.part"), os.path.join(_HERE, "tablet_config.ini"))
+    return True
+
+
+def _background():
+    """Warms the slow shelves at start-up, then backs up once a day."""
+    time.sleep(20)
+    for s in ("season", "random", "coop"):
+        _safe(lambda: _shelf(s), None)
+    last = ""
+    while True:
+        day = datetime.date.today().isoformat()
+        if day != last and datetime.datetime.now().hour >= 3:
+            r = backup_now()
+            print("[sidecart_shelves] backup: %s" % r)
+            last = day
+        time.sleep(1800)
+
+
+def start_background():
+    threading.Thread(target=_background, daemon=True, name="sidecart-bg").start()
