@@ -612,6 +612,7 @@ _health_cache = {"t": 0, "data": None}
 def health(art_status=None, ra_creds=None, version=""):
     now = time.time()
     if _health_cache["data"] and now - _health_cache["t"] < 60:
+        _health_cache["data"]["backup"] = _last_backup()   # cheap: always read it fresh
         return _health_cache["data"]
     out = {"status": "ok", "server": version}
     try:

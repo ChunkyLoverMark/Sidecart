@@ -2856,6 +2856,9 @@ PUBLIC_ENDPOINTS = [
     ('/firmware/manifest',        'Display firmware shipped with this server (version and per-board images)'),
 ]
 
+_sc_tablet_ip = ''   # the display's address, from its own requests (User-Agent ESP32HTTPClient)
+
+
 class MiSTerStatusHandler(BaseHTTPRequestHandler):
 
     def __init__(self, *args, **kwargs):
@@ -2877,8 +2880,10 @@ class MiSTerStatusHandler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         """Handle GET requests"""
-        global _requests_count
+        global _requests_count, _sc_tablet_ip
         _requests_count += 1
+        if any(k in (self.headers.get('User-Agent') or '') for k in ('ESP32', 'MiSTer-Monitor')):
+            _sc_tablet_ip = self.client_address[0]   # the display: remembered for backups
         parsed_path = urlparse(self.path)
         path = parsed_path.path
         
@@ -3006,9 +3011,9 @@ class MiSTerStatusHandler(BaseHTTPRequestHandler):
                 # from the tablet that asked) plus Sidecart's own files to the NAS.
                 try:
                     import urllib.request as _ur
-                    ip = self.client_address[0]
+                    ip = _sc_tablet_ip or self.client_address[0]
                     data = _ur.urlopen(f"http://{ip}:8080/files/download?path=/config.ini", timeout=8).read()
-                    if data and b'[' in data[:4000]:
+                    if data and b'\n[' in data:
                         _sc_shelves.save_tablet_config(data)
                 except Exception as e:
                     print(f"ℹ️ Tablet config not fetched: {e}")
