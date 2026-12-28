@@ -39,7 +39,7 @@ from urllib.parse import urlparse
 # /status/version. Bump on every release, together with FIRMWARE_VERSION in
 # the sketches.
 # =============================================================================
-SERVER_VERSION = "1.2.0"   # Sidecart's own numbering (based on MiSTer Monitor 2.12.0)
+SERVER_VERSION = "1.3.0"   # Sidecart's own numbering (based on MiSTer Monitor 2.12.0)
 
 # RetroAchievements resolver (optional sibling module): if it is missing the
 # server still starts and the route reports the error.
@@ -2983,6 +2983,18 @@ class MiSTerStatusHandler(BaseHTTPRequestHandler):
                 self.send_json_response(get_cheats(gp))
             except Exception as e:
                 self.send_json_response({'status': 'error', 'error': str(e)[:80]})
+        elif path in ('/sidecart/remote', '/remote'):
+            # Phone remote: a page to search and start games from the sofa.
+            try:
+                with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sidecart_remote.html'), 'rb') as fh:
+                    data = fh.read()
+                self.send_response(200)
+                self.send_header('Content-type', 'text/html; charset=utf-8')
+                self.send_header('Content-Length', str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+            except OSError:
+                self.send_error_response(404, 'Remote page missing')
         elif path.startswith('/sidecart/x/'):
             # Game screen extras and housekeeping (sidecart_extras.py).
             from urllib.parse import parse_qs
@@ -3018,6 +3030,7 @@ class MiSTerStatusHandler(BaseHTTPRequestHandler):
                         r['hardcore'] = 1 if _ras._events.get('last_hardcore') else 0
                     except Exception:
                         pass
+                    r['hardcore'] = _sx.hardcore_setting()   # the mode the MiSTer actually runs
                 elif what == 'leaderboards':
                     gid = a('gid')
                     if not gid:
@@ -3033,6 +3046,14 @@ class MiSTerStatusHandler(BaseHTTPRequestHandler):
                     r = _sx.quick(a('a'), gp)
                 elif what == 'wall':
                     r = _sx.wall(a('s', 'recent'), a('p', '0'))
+                elif what == 'list':
+                    r = _sc_shelves.list_shelf(a('s', 'recent'))
+                elif what == 'backlog':
+                    if a('current') == '1':
+                        r = {'status': 'ok', 'backlog': 1 if _sc_shelves.toggle_backlog(gp, gm, gc) else 0}
+                    else:
+                        v = _sc_shelves.toggle_shelf_backlog(a('s'), a('i', '0'))
+                        r = {'status': 'ok' if v is not None else 'not_found', 'backlog': 1 if v else 0}
                 elif what == 'streaks':
                     r = _sx.streaks(a('goal', '20'))
                 elif what == 'backups':
@@ -3139,6 +3160,14 @@ class MiSTerStatusHandler(BaseHTTPRequestHandler):
             a = lambda k, dflt='': q.get(k, [dflt])[0]
             if not _SIDECART_ART:
                 self.send_error_response(404, 'Save Point pictures unavailable')
+            elif a('setgameregion') or a('kind') == 'gameregion':
+                # One game's own region: ?setgameregion=pal|ntsc|japan|default&game=
+                import sidecart_art as _sca
+                if a('setgameregion'):
+                    _sca.set_game_region(a('game'), a('setgameregion'))
+                self.send_json_response({'own': _sca.get_game_region(a('game')),
+                                         'main': _sca.get_region(),
+                                         'wanted': _sca.wanted_region(a('game')) or ''})
             elif a('setregion'):
                 if _sc_set_region(a('setregion')):
                     self.send_json_response(_sc_art_status())

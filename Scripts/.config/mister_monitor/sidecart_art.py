@@ -244,8 +244,40 @@ def _tag_regions(name):
     return out
 
 
+def _game_key(game):
+    return re.sub(r"[^a-z0-9]+", "", os.path.splitext(os.path.basename(game or ""))[0].lower())[:80]
+
+
+def get_game_region(game):
+    """This game's own box art region ("" = follows the main setting)."""
+    r = (_settings().get("region_overrides") or {}).get(_game_key(game), "")
+    return r if r in ("pal", "ntsc", "japan") else ""
+
+
+def set_game_region(game, r):
+    """pal / ntsc / japan for this game only; anything else clears it."""
+    key = _game_key(game)
+    if not key:
+        return False
+    s = _settings()
+    ov = s.get("region_overrides") or {}
+    r = (r or "").lower()
+    if r in ("pal", "ntsc", "japan"):
+        ov[key] = r
+    else:
+        ov.pop(key, None)
+    s["region_overrides"] = ov
+    with open(_SETTINGS + ".part", "w", encoding="utf-8") as f:
+        json.dump(s, f)
+    os.replace(_SETTINGS + ".part", _SETTINGS)
+    return True
+
+
 def wanted_region(game):
     """pal / ntsc / japan for this game, or None for no preference."""
+    own = get_game_region(game)
+    if own:
+        return own
     r = get_region()
     if r != "auto":
         return r

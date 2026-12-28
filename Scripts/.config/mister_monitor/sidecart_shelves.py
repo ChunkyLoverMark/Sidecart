@@ -47,6 +47,7 @@ import urllib.request
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _FAVS = os.path.join(_HERE, "sidecart_favourites.json")
+_BACKLOG = os.path.join(_HERE, "sidecart_backlog.json")
 _ZAPAROO_API = "http://127.0.0.1:7497/api/v0.1"
 _CACHE_TTL = 3600
 _RANDOM_N = 20
@@ -56,6 +57,8 @@ SHELF_TITLES = {
     "ra": "RETROACHIEVEMENTS",
     "recent": "RECENTLY PLAYED",
     "favs": "FAVOURITES",
+    "backlog": "WANT TO PLAY",
+    "mastered": "MASTERED",
     "season": "",              # set by the season
     "dusty": "GATHERING DUST",
     "random": "RANDOM PICKS",
@@ -63,7 +66,7 @@ SHELF_TITLES = {
     "coop": "TWO PLAYERS",
     "search": "SEARCH",
 }
-SHELF_ORDER = ["ra", "hunt", "recent", "favs", "season", "coop", "dusty", "random"]
+SHELF_ORDER = ["ra", "hunt", "recent", "favs", "backlog", "season", "coop", "dusty", "random"]
 
 # Zaparoo system id -> (name the display and sidecart_art use, short name)
 SYSTEMS = {
@@ -161,10 +164,40 @@ def _load_favs():
         return []
 
 
-def _save_favs(favs):
-    with open(_FAVS + ".part", "w", encoding="utf-8") as f:
+def _save_favs(favs, path=_FAVS):
+    with open(path + ".part", "w", encoding="utf-8") as f:
         json.dump(favs, f, indent=1)
-    os.replace(_FAVS + ".part", _FAVS)
+    os.replace(path + ".part", path)
+
+
+def _load_backlog():
+    try:
+        with open(_BACKLOG, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, list) else []
+    except (OSError, ValueError):
+        return []
+
+
+def in_backlog(path):
+    n = _norm_path(path)
+    return bool(n) and any(_norm_path(f.get("path")) == n for f in _load_backlog())
+
+
+def toggle_backlog(path, name="", system=""):
+    """Adds a game to WANT TO PLAY, or takes it off. Returns the new state."""
+    if not path:
+        return False
+    with _lock:
+        items = _load_backlog()
+        n = _norm_path(path)
+        kept = [f for f in items if _norm_path(f.get("path")) != n]
+        now = len(kept) == len(items)
+        if now:
+            kept.append({"path": path, "name": name, "system": system, "added": int(time.time())})
+        _save_favs(kept, _BACKLOG)
+        _cache.pop("backlog", None)
+    return now
 
 
 def _norm_path(p):
@@ -362,6 +395,8 @@ def _build(shelf):
             row = play.get(f["path"])
             out.append(_with_play(e, row) if row else e)
         return out
+    if shelf == "backlog":
+        return [_entry(f["path"], f.get("name"), f.get("system")) for f in _load_backlog()]
     if shelf == "season":
         return _search_entries(_season()[1])
     if shelf == "random":
@@ -381,7 +416,7 @@ def _shelf(shelf, fresh=False):
     now = time.time()
     with _lock:
         hit = _cache.get(shelf)
-        ttl = 60 if shelf in ("recent", "favs") else (10 ** 9 if shelf == "search" else _CACHE_TTL)
+        ttl = 60 if shelf in ("recent", "favs", "backlog") else (10 ** 9 if shelf == "search" else _CACHE_TTL)
         if hit and not fresh and now - hit[0] < ttl:
             return hit[1]
     items = _safe(lambda: _build(shelf), [])
@@ -394,6 +429,14 @@ def shelves():
     """Shelves with something on them, in order. 'ra' and 'hunt' come from the
     RetroAchievements library, which the display asks about itself."""
     out = ["ra", "hunt"]
+    try:
+        import sidecart_ra
+        u, k = sidecart_ra._load_credentials()
+        lib = sidecart_ra._get_library(u, k) if u else None
+        if lib and any(g["earned"] >= g["total"] for g in lib):
+            out.append("mastered")
+    except Exception:
+        pass
     for s in SHELF_ORDER[2:]:
         if _shelf(s):
             out.append(s)
@@ -441,6 +484,7 @@ def get_shelf_card(shelf, i, fresh=False):
         "g_plays": e.get("plays", 0), "g_seconds": e.get("seconds", 0), "g_last": e.get("last", ""),
         "g_last_days": (datetime.date.today() - datetime.date.fromisoformat(e["last"])).days if e.get("last") else -1,
         "g_fav": 1 if is_favourite(e["path"]) else 0,
+        "g_backlog": 1 if in_backlog(e["path"]) else 0,
     })
     return out
 
@@ -465,6 +509,23 @@ def launch_shelf_game(shelf, i):
     except Exception as ex:
         print("[sidecart_shelves] launch %s: %s" % (e["path"], ex))
         out["status"] = "launch_failed"
+    return out
+
+
+def toggle_shelf_backlog(shelf, i):
+    e, _, _ = _item(shelf, i)
+    if e is None:
+        return None
+    return toggle_backlog(e["path"], e.get("name", ""), e.get("system", ""))
+
+
+def list_shelf(shelf, limit=300):
+    """Every game on a shelf, for the phone remote: i, name, console."""
+    out = {"status": "ok", "shelf": shelf, "title": shelf_title(shelf), "items": []}
+    for i, e in enumerate(_shelf(shelf)[:limit]):
+        disp, short = SYSTEMS.get(e.get("system", ""), (e.get("system", ""), e.get("system", "")))
+        out["items"].append({"i": i, "name": e.get("name", ""), "console": short,
+                             "year": e.get("year", "")})
     return out
 
 
@@ -656,7 +717,7 @@ def health(art_status=None, ra_creds=None, version=""):
 # Backups: Sidecart's own files, nightly, to the NAS when it can be written
 # ---------------------------------------------------------------------------
 
-_BACKUP_FILES = ["sidecart_favourites.json", "sidecart_settings.json", "tablet_config.ini"]
+_BACKUP_FILES = ["sidecart_favourites.json", "sidecart_backlog.json", "sidecart_settings.json", "tablet_config.ini"]
 _BACKUP_KEEP = 14
 
 

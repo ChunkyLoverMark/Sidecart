@@ -155,6 +155,8 @@ def get_library_card(index, order=""):
     if order == "hunt":
         games = sorted([g for g in games if 0 < g["earned"] < g["total"]],
                        key=lambda g: (g["total"] - g["earned"], -g["earned"]))
+    elif order == "mastered":
+        games = [g for g in games if g["earned"] >= g["total"]]
     if not games:
         out["status"] = "empty"
         return out

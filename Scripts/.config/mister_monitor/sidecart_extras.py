@@ -57,6 +57,20 @@ def _creds():
 # RetroAchievements: rich presence and leaderboards
 # ---------------------------------------------------------------------------
 
+def hardcore_setting():
+    """1 when the MiSTer's RetroAchievements build runs in hardcore mode
+    (hardcore=1 in /media/fat/retroachievements.cfg), else 0."""
+    try:
+        with open("/media/fat/retroachievements.cfg", encoding="utf-8", errors="replace") as f:
+            for line in f:
+                m = re.match(r"\s*hardcore\s*=\s*(\d)", line)
+                if m:
+                    return int(m.group(1))
+    except OSError:
+        pass
+    return 0
+
+
 def presence():
     def get():
         user, key = _creds()
@@ -195,11 +209,13 @@ def wall(shelf, page):
     except (TypeError, ValueError):
         page = 0
     out = {"status": "ok", "shelf": shelf, "page": page}
-    if shelf in ("ra", "hunt"):
+    if shelf in ("ra", "hunt", "mastered"):
         user, key = _creds()
         games = _ra()._get_library(user, key) if user else None
         if not games:
             return {"status": "empty", "count": 0}
+        if shelf == "mastered":
+            games = [g for g in games if g["earned"] >= g["total"]]
         if shelf == "hunt":
             games = sorted([g for g in games if 0 < g["earned"] < g["total"]],
                            key=lambda g: (g["total"] - g["earned"], -g["earned"]))
@@ -290,7 +306,7 @@ def backups():
 
 def backup_file(day, name):
     if not re.match(r"\d{4}-\d{2}-\d{2}$", day or "") or name not in (
-            "tablet_config.ini", "sidecart_favourites.json", "sidecart_settings.json"):
+            "tablet_config.ini", "sidecart_favourites.json", "sidecart_backlog.json", "sidecart_settings.json"):
         return None
     p = os.path.join(_backup_root(), day, name)
     return p if os.path.isfile(p) else None
@@ -301,7 +317,7 @@ def restore(day, what):
     config.ini is restored by the tablet's settings page, which downloads it
     with backup_file() and saves it through its own upload."""
     done = []
-    for name in ("sidecart_favourites.json", "sidecart_settings.json"):
+    for name in ("sidecart_favourites.json", "sidecart_backlog.json", "sidecart_settings.json"):
         if what not in ("all", name.split("_")[1].split(".")[0]):
             continue
         src = backup_file(day, name)
@@ -311,6 +327,7 @@ def restore(day, what):
     try:
         import sidecart_shelves as sh
         sh._cache.pop("favs", None)
+        sh._cache.pop("backlog", None)
     except Exception:
         pass
     return {"status": "ok" if done else "nothing", "restored": ",".join(done)}
