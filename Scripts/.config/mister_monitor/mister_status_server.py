@@ -69,6 +69,14 @@ except Exception as _sca_e:
     _SIDECART_ART = False
     print(f"ℹ️ sidecart_art not loaded ({_sca_e}); Save Point pictures disabled")
 
+# Sidecart: shelves of any game for the carousel (Zaparoo's index and history).
+try:
+    import sidecart_shelves as _sc_shelves
+    _SIDECART_SHELVES = True
+except Exception as _scs_e:
+    _SIDECART_SHELVES = False
+    print(f"ℹ️ sidecart_shelves not loaded ({_scs_e}); shelves disabled")
+
 # Sidecart: game manuals and guides for the game screen's tabs.
 try:
     from sidecart_manual import get_manual_info, get_manual_page
@@ -2933,6 +2941,60 @@ class MiSTerStatusHandler(BaseHTTPRequestHandler):
                 self.send_header('Content-Length', str(len(data)))
                 self.end_headers()
                 self.wfile.write(data)
+        elif path == '/sidecart/cheats':
+            # The running game's cheat codes from /media/fat/cheats (names only).
+            with _state_lock:
+                gp = _state.get('game_path', '')
+            try:
+                from sidecart_cheats import get_cheats
+                self.send_json_response(get_cheats(gp))
+            except Exception as e:
+                self.send_json_response({'status': 'error', 'error': str(e)[:80]})
+        elif path == '/sidecart/playstats':
+            # The running game: session and total play time, save states.
+            with _state_lock:
+                gp = _state.get('game_path', '')
+            self.send_json_response(_sc_shelves.play_stats(gp) if _SIDECART_SHELVES
+                                    else {'status': 'unavailable'})
+        elif path in ('/sidecart/shelf', '/sidecart/shelf/art', '/sidecart/shelf/launch', '/sidecart/fav'):
+            # /sidecart/shelf?s=recent&i=3[&fresh=1]   one card, flat JSON
+            # /sidecart/shelf/art?s=&i=&kind=box       its picture (JPEG)
+            # /sidecart/shelf/launch?s=&i=             start it through Zaparoo
+            # /sidecart/fav?s=&i=  star/unstar a card; /sidecart/fav?current=1[&get=1]  the running game
+            from urllib.parse import parse_qs
+            q = parse_qs(parsed_path.query)
+            a = lambda k, dflt='': q.get(k, [dflt])[0]
+            if not _SIDECART_SHELVES:
+                self.send_error_response(404, 'Shelves unavailable')
+            elif path == '/sidecart/shelf':
+                self.send_json_response(_sc_shelves.get_shelf_card(a('s', 'recent'), a('i', '0'), a('fresh') == '1'))
+            elif path == '/sidecart/shelf/launch':
+                self.send_json_response(_sc_shelves.launch_shelf_game(a('s'), a('i', '0')))
+            elif path == '/sidecart/fav':
+                if a('current') == '1':
+                    with _state_lock:
+                        gp, gm, gc = _state.get('game_path', ''), _state.get('game', ''), _state.get('game_system') or _state.get('core', '')
+                    if not gp:
+                        self.send_json_response({'status': 'no_game', 'fav': 0})
+                    elif a('get') == '1':
+                        self.send_json_response({'status': 'ok', 'fav': 1 if _sc_shelves.is_favourite(gp) else 0})
+                    else:
+                        self.send_json_response({'status': 'ok', 'fav': 1 if _sc_shelves.favourite_current(gp, gm, gc) else 0})
+                else:
+                    r = _sc_shelves.toggle_shelf_favourite(a('s'), a('i', '0'))
+                    self.send_json_response({'status': 'ok' if r is not None else 'not_found', 'fav': 1 if r else 0})
+            else:
+                p = _sc_shelves.get_shelf_art(a('s'), a('i', '0'), a('kind', 'box'), _sc_find_art) if _SIDECART_ART else None
+                if not p:
+                    self.send_error_response(404, 'No picture')
+                else:
+                    with open(p, 'rb') as fh:
+                        data = fh.read()
+                    self.send_response(200)
+                    self.send_header('Content-type', 'image/jpeg')
+                    self.send_header('Content-Length', str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
         elif path == '/sidecart/art':
             # ?core=&game=&kind=box|cart|title|snap|bg, ?status=1,
             # ?setregion=auto|pal|ntsc|japan, or kind=region (pal/ntsc/japan or empty)

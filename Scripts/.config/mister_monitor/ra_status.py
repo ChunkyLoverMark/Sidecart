@@ -245,6 +245,7 @@ _events = {              # unlock event state (popup source for the firmware)
     "last_hardcore": False,
     "last_date": "",
     "last_desc": "",         # description — filled by the log tailer
+    "last_badge": "",        # Sidecart: badge image path (/Badge/<n>.png)
     "pending_backfill": 0,   # AchievementID the cloud poll should enrich
 }
 
@@ -529,6 +530,7 @@ def _fetch_progress_aggregate(gid, user, key):
             "unlocked": earned,
             "hardcore": earned_hc,
             "order":    _int(a.get("DisplayOrder")),
+            "badge":    ("/Badge/%s.png" % a.get("BadgeName")) if a.get("BadgeName") else "",
         })
     rows.sort(key=lambda r: (r["order"], r["id"]))
     for r in rows:
@@ -742,6 +744,11 @@ def _log_fire_unlock(aid, title, desc):
         _events["last_points"]   = 0
         _events["last_hardcore"] = False
         _events["last_date"]     = ""
+        _events["last_badge"]    = ""
+        rows = (_progress_cache.get("data") or {}).get("rows") or []
+        for r in rows:
+            if aid and r.get("id") == aid:
+                _events["last_badge"] = r.get("badge", "")
         if aid:
             _events["seen"].add(aid)
             _events["pending_backfill"] = aid
@@ -1048,6 +1055,8 @@ def _poll_once(user, key):
                 _events["last_hardcore"] = False
             _events["last_date"] = str(a.get("Date", "") or "")
             _events["last_desc"] = _flat_str(a.get("Description", ""), 120)
+            _events["last_badge"] = str(a.get("BadgeURL", "") or "") or (
+                ("/Badge/%s.png" % a.get("BadgeName")) if a.get("BadgeName") else "")
             fired = True
             print(f"[RA] 🏆 unlock: {_events['last_title']} "
                   f"(+{_events['last_points']}{' HC' if _events['last_hardcore'] else ''})")
@@ -1119,6 +1128,7 @@ def get_ra_status(handler):
         "last_unlock_hardcore": False,
         "last_unlock_date": "",
         "last_unlock_description": "",
+        "last_unlock_badge": "",
         "polling": _poll_started,
         "log_tail": False,
         "unlocks_tracked": False,
@@ -1139,6 +1149,7 @@ def get_ra_status(handler):
             out["last_unlock_hardcore"] = _events["last_hardcore"]
             out["last_unlock_date"]     = _events["last_date"]
             out["last_unlock_description"] = _events["last_desc"]
+            out["last_unlock_badge"] = _events.get("last_badge", "")
             out["log_tail"]             = bool(_log_state["active"])
             out["fork_load_failed"]     = bool(_log_state["load_failed"])
             # The fork loaded a game, but not this one. Reported only with both

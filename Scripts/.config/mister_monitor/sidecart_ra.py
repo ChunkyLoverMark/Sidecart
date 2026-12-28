@@ -103,7 +103,8 @@ def _get_library(user, key):
 
 
 def _get_earned(gid, user, key):
-    """Most recently earned achievements of one game, newest first."""
+    """(earned, locked): the most recently earned achievements of one game,
+    newest first, and every one still to earn as (title, desc, points, badge)."""
     now = time.time()
     with _lock:
         hit = _game_cache.get(gid)
@@ -112,19 +113,31 @@ def _get_earned(gid, user, key):
     raw = _api_get("API_GetGameInfoAndUserProgress.php",
                    {"z": user, "y": key, "u": user, "g": gid})
     if not isinstance(raw, dict):
-        return hit[1] if hit else []
-    earned = []
+        return hit[1] if hit else ([], [])
+    earned, locked = [], []
     for a in (raw.get("Achievements") or {}).values():
         when = a.get("DateEarnedHardcore") or a.get("DateEarned")
+        badge = _ascii(a.get("BadgeName"), 16)
         if not when:
+            locked.append((_ascii(a.get("Title"), 48), _ascii(a.get("Description"), 110),
+                           int(a.get("Points") or 0), "/Badge/%s_lock.png" % badge))
             continue
-        earned.append((when, _ascii(a.get("Title"), 48),
-                       "/Badge/%s.png" % _ascii(a.get("BadgeName"), 16)))
+        earned.append((when, _ascii(a.get("Title"), 48), "/Badge/%s.png" % badge))
     earned.sort(reverse=True)
     earned = earned[:_BADGES_MAX]
     with _lock:
-        _game_cache[gid] = (now, earned)
-    return earned
+        _game_cache[gid] = (now, (earned, locked))
+    return earned, locked
+
+
+def _days_ago(day):
+    """Whole days since "YYYY-MM-DD[ ...]", or -1."""
+    import datetime
+    try:
+        d = datetime.datetime.strptime(str(day)[:10], "%Y-%m-%d").date()
+    except ValueError:
+        return -1
+    return max(0, (datetime.date.today() - d).days)
 
 
 def get_library_card(index):
@@ -152,13 +165,24 @@ def get_library_card(index):
         "g_total": g["total"], "g_earned": g["earned"],
         "g_earned_hc": g["earned_hc"], "g_points": g["points"],
         "g_points_total": g["points_total"], "g_last": g["last"],
-        "g_icon": g["icon"], "g_boxart": g["boxart"],
+        "g_icon": g["icon"], "g_boxart": g["boxart"], "g_last_days": _days_ago(g["last"]),
     })
-    earned = _get_earned(g["gid"], user, key) if g["earned"] else []
+    earned, locked = _get_earned(g["gid"], user, key) if g["total"] else ([], [])
+    # Up to four rows: two most recent earned, then still-to-earn picked at
+    # random each time, so the card suggests something new on every visit.
+    earned = earned[:2] if locked else earned[:4]
     out["b_count"] = len(earned)
     for n, (_, title, badge) in enumerate(earned):
         out["b%d_title" % n] = title
         out["b%d_img" % n] = badge
+    import random
+    todo = random.sample(locked, min(len(locked), 4 - len(earned)))
+    out["t_count"] = len(todo)
+    for n, (title, desc, pts, badge) in enumerate(todo):
+        out["t%d_title" % n] = title
+        out["t%d_desc" % n] = desc
+        out["t%d_pts" % n] = pts
+        out["t%d_img" % n] = badge
     return out
 
 
