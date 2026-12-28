@@ -21,6 +21,7 @@
 
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 import json
+import sys
 import os
 import subprocess
 import time
@@ -39,7 +40,7 @@ from urllib.parse import urlparse
 # /status/version. Bump on every release, together with FIRMWARE_VERSION in
 # the sketches.
 # =============================================================================
-SERVER_VERSION = "1.4.1"   # Sidecart's own numbering (based on MiSTer Monitor 2.12.0)
+SERVER_VERSION = "1.4.2"   # Sidecart's own numbering (based on MiSTer Monitor 2.12.0)
 
 # RetroAchievements resolver (optional sibling module): if it is missing the
 # server still starts and the route reports the error.
@@ -694,6 +695,9 @@ def _commit_state(core, game, game_path, is_arcade, event, core_raw='', game_sys
             _state[media + '_path'] = path
             _state[media + '_seq'] = seq_now
     print(f"✅ State committed (seq={seq_now}, {event}): core='{core}' game='{game}' arcade={is_arcade}")
+    _sk = sys.modules.get('sidecart_keys')
+    if _sk:
+        _sk.reset()                         # fast forward starts off for every game
     if game:
         threading.Thread(target=_sidecart_prefetch, args=(game_system or core, game, game_path),
                          daemon=True).start()
@@ -3022,6 +3026,20 @@ class MiSTerStatusHandler(BaseHTTPRequestHandler):
                     self.end_headers()
                     self.wfile.write(data)
                     return
+                if what == 'cartart':
+                    import sidecart_more as _sm
+                    p = _sm.cart_art(a('sys'), a('game'), a('kind', 'box'))
+                    if not p:
+                        self.send_error_response(404, 'Not found')
+                    else:
+                        with open(p, 'rb') as fh:
+                            data = fh.read()
+                        self.send_response(200)
+                        self.send_header('Content-type', 'image/jpeg')
+                        self.send_header('Content-Length', str(len(data)))
+                        self.end_headers()
+                        self.wfile.write(data)
+                    return
                 if what == 'regionimg':
                     import sidecart_more as _sm
                     p = _sm.region_paths(gc if a('game', gm) == gm else a('core'), a('game') or gm).get(a('r'))
@@ -3114,6 +3132,12 @@ class MiSTerStatusHandler(BaseHTTPRequestHandler):
                         r = _sm.stats()
                     else:
                         r = _sm.regions(gc if a('game', gm) == gm else a('core'), a('game') or gm)
+                elif what == 'keys':
+                    import sidecart_keys as _sk
+                    r = _sk.press(a('a'), a('slot', '1'))
+                elif what == 'cartsearch':
+                    import sidecart_more as _sm
+                    r = _sm.cart_search(a('q'))
                 elif what in ('mgl', 'mglsync'):
                     import sidecart_mgl as _mg
                     r = _mg.sync() if what == 'mglsync' else _mg.status()

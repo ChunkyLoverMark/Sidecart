@@ -601,7 +601,7 @@ def play_stats(path):
 # work through the same routes as every other shelf.
 # ---------------------------------------------------------------------------
 
-def search(query):
+def search(query, systems=None):
     q = (query or "").strip()
     out = {"status": "ok", "count": 0, "query": q[:40]}
     if len(q) < 2:
@@ -609,7 +609,7 @@ def search(query):
         return out
     items, seen = [], set()
     try:
-        res = _rpc("media.search", {"query": q, "systems": list(SYSTEMS), "maxResults": 60})
+        res = _rpc("media.search", {"query": q, "systems": list(systems or SYSTEMS), "maxResults": 60})
         for r in res.get("results") or []:
             key = (r["system"]["id"], (r.get("name") or "").lower())
             if key in seen:

@@ -316,3 +316,44 @@ def ralist(gid):
     for npct, pts, earned, badge, title, desc in rows:
         out.append("%s\t%d\t%d\t%s\t%s\t%s" % ("e" if earned else "l", pts, -npct, badge, title, desc))
     return "\n".join(out) + "\n"
+
+
+# ---------------------------------------------------------------------------
+# "What's in the cart?": a Game Boy cart played straight from the cartridge
+# has no file, so the tablet asks which game it is. Search is Game Boy and
+# Game Boy Color only; pictures come from the Save Point NAS / libretro.
+# ---------------------------------------------------------------------------
+
+CART_SYSTEMS = ("Gameboy", "GameboyColor")
+
+
+def cart_search(q, limit=12):
+    r = sh.search(q, CART_SYSTEMS)
+    out = {"status": r.get("status", "error"), "n": 0}
+    if r.get("status") != "ok":
+        return out
+    seen, n = set(), 0
+    for e in sh._shelf("search"):
+        name = e.get("name", "")
+        if name.lower() in seen:
+            continue
+        seen.add(name.lower())
+        out["r%d_name" % n] = _ascii(name, 60)
+        out["r%d_sys" % n] = e.get("system", "")
+        n += 1
+        if n >= limit:
+            break
+    out["n"] = n
+    return out
+
+
+def cart_art(sysid, game, kind="box"):
+    if sysid not in CART_SYSTEMS:
+        return None
+    import sidecart_art as art
+    system = sh.SYSTEMS[sysid][0]
+    try:
+        p = art.find_regional(system, game, kind) or art.find_art(system, game, kind)
+    except Exception:
+        p = None
+    return p if p and os.path.exists(p) else None
