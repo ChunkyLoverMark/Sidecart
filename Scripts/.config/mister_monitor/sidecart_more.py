@@ -455,7 +455,22 @@ def states(game_key):
         out["s%d" % s] = 1 if e else 0
         out["s%d_mins" % s] = int((now - e.get("t", now)) // 60) if e else -1
         out["s%d_pic" % s] = 1 if e.get("shot") and os.path.exists(e["shot"]) else 0
+        out["s%d_note" % s] = _ascii(e.get("note", ""), 40)
     return out
+
+
+def state_note(game_key, slot, note):
+    """A name for a save-state slot, e.g. "Before final boss"."""
+    if not game_key or str(slot) not in ("1", "2", "3", "4"):
+        return {"status": "bad_slot"}
+    with _lock:
+        d = _load_states()
+        e = d.get(game_key, {}).get(str(slot))
+        if not e:
+            return {"status": "empty_slot"}
+        e["note"] = _ascii(note or "", 40).strip()
+        _save_states(d)
+    return {"status": "ok"}
 
 
 def state_pic(game_key, slot):
@@ -541,3 +556,63 @@ def health_extra():
     except OSError:
         out["ra_debug"] = 0
     return out
+
+
+# ---------------------------------------------------------------------------
+# Problem report: one folder with the MiSTer's logs, what was running, and the
+# tablet's health and a screenshot of its screen, so a problem can be looked
+# at afterwards. The last 10 reports are kept.
+# ---------------------------------------------------------------------------
+
+_REPORTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "reports")
+
+
+def problem_report(tablet_ip="", note=""):
+    import shutil, subprocess, urllib.request
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    d = os.path.join(_REPORTS, stamp)
+    os.makedirs(d, exist_ok=True)
+    saved = []
+
+    def put(name, data):
+        mode = "wb" if isinstance(data, bytes) else "w"
+        with open(os.path.join(d, name), mode) as f:
+            f.write(data)
+        saved.append(name)
+
+    put("note.txt", (note or "(no note)") + "\n")
+    for src in ("/tmp/mister_monitor.log", "/tmp/sidecart_update_all.log", "/tmp/cifs_mount.log"):
+        if os.path.exists(src):
+            try:
+                with open(src, "rb") as f:
+                    f.seek(max(0, os.path.getsize(src) - 400000))
+                    raw = f.read()
+                    raw = re.sub(rb"(?i)((?:pass(?:word)?|pwd|token|api_?key|devpassword|sspassword)[\"']?\s*[=:]\s*[\"']?)[^\s,&\"']+", rb"\1***", raw)
+                    put(os.path.basename(src), raw)
+            except OSError:
+                pass
+    info = []
+    for p in ("/tmp/CORENAME", "/tmp/ACTIVEGAME", "/tmp/FULLPATH", "/tmp/CURRENTPATH"):
+        try:
+            info.append("%s: %s" % (p, open(p).read().strip()))
+        except OSError:
+            pass
+    for cmd in (["uptime"], ["free", "-m"], ["df", "-h", "/media/fat"]):
+        try:
+            info.append(subprocess.run(cmd, capture_output=True, text=True, timeout=5).stdout)
+        except Exception:
+            pass
+    put("mister.txt", "\n".join(info))
+    if re.match(r"^[0-9.]{7,15}$", tablet_ip or ""):
+        for path, name in (("/sidecart/health.json", "tablet_health.json"), ("/screenshot.bmp", "tablet_screen.bmp")):
+            try:
+                with urllib.request.urlopen("http://%s:8080%s" % (tablet_ip, path), timeout=30) as r:
+                    put(name, r.read())
+            except Exception:
+                pass
+    try:                                             # keep the last 10
+        for old in sorted(os.listdir(_REPORTS))[:-10]:
+            shutil.rmtree(os.path.join(_REPORTS, old), ignore_errors=True)
+    except OSError:
+        pass
+    return {"status": "ok", "report": stamp, "files": len(saved)}

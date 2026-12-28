@@ -105,6 +105,10 @@ def press(action, slot=1):
                 _ff_on = not _ff_on
                 _emit(fd, BTN_FF, 1 if _ff_on else 0)
                 return {"status": "ok", "did": "ff", "ff": 1 if _ff_on else 0}
+            elif action in ("ff_hold", "ff_release"):  # held only while a finger is down
+                _ff_on = action == "ff_hold"
+                _emit(_get("pad"), BTN_FF, 1 if _ff_on else 0)
+                return {"status": "ok", "did": action, "ff": 1 if _ff_on else 0}
             elif action == "rewind":                   # held for 3 seconds
                 _tap(_get("pad"), [BTN_REW], hold=3.0)
             elif action.startswith("pad_"):            # set-up screen: one press of any pad input

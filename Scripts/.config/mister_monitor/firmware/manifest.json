@@ -1,5 +1,5 @@
 {
-  "version": "1.4.3",
+  "version": "1.4.4",
   "boards": {
     "guition10inch_v3": {
       "file": "guition10inch_v3.bin",
@@ -7,5 +7,5 @@
       "md5": "8f26cd4d30566fb298182fda55486eee"
     }
   },
-  "notes": "Cart game details, controls matched to each core, save-state pictures, fast forward set-up, break reminder, weekly game list rebuild"
+  "notes": "Problem reports, hold to fast forward, named save-state slots, clearer cartridge achievements message"
 }
