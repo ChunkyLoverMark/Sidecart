@@ -1,0 +1,84 @@
+{
+ "db_id": "ChunkyLoverMark/Sidecart",
+ "db_url": "https://raw.githubusercontent.com/ChunkyLoverMark/Sidecart/db/db.json",
+ "base_files_url": "https://raw.githubusercontent.com/ChunkyLoverMark/Sidecart/34e3faa95631f194973020d8985fcb934a669a45/",
+ "files": {
+  "Scripts/.config/mister_monitor/firmware/guition10inch_v3.bin": {
+   "hash": "8f26cd4d30566fb298182fda55486eee",
+   "size": 1848784
+  },
+  "Scripts/.config/mister_monitor/firmware/manifest.json": {
+   "hash": "e9878ba96c454ba816cda3cefa2e1ed4",
+   "size": 185
+  },
+  "Scripts/.config/mister_monitor/lib/libwebp.COPYRIGHT": {
+   "hash": "017b22367852dc53155f01dcee4f3a85",
+   "size": 2027
+  },
+  "Scripts/.config/mister_monitor/lib/libwebp.so.6": {
+   "hash": "4dc5b1d96a66077e316221512d4adbd8",
+   "size": 248024
+  },
+  "Scripts/.config/mister_monitor/LICENSE": {
+   "hash": "73f1eb20517c55bf9493b7dd6e480788",
+   "size": 34520
+  },
+  "Scripts/.config/mister_monitor/mister_status_server.py": {
+   "hash": "4e7350b199f913122a86a9ace332a773",
+   "size": 212816
+  },
+  "Scripts/.config/mister_monitor/ra_credentials.ini.example": {
+   "hash": "7e7569f826b54becf2f06a24b12623e4",
+   "size": 66
+  },
+  "Scripts/.config/mister_monitor/ra_hash.py": {
+   "hash": "f606fb208e6fcca1bd67ec039c5d0df0",
+   "size": 15288
+  },
+  "Scripts/.config/mister_monitor/ra_status.py": {
+   "hash": "42a805053597e517c749406a0a37867e",
+   "size": 56194
+  },
+  "Scripts/.config/mister_monitor/sidecart_art.py": {
+   "hash": "e1c98969099ebfc133ef766516adc06e",
+   "size": 22497
+  },
+  "Scripts/.config/mister_monitor/sidecart_cheats.py": {
+   "hash": "0f1e930314e189f68390fee73bdf7b23",
+   "size": 3772
+  },
+  "Scripts/.config/mister_monitor/sidecart_manual.py": {
+   "hash": "a5d7520db6398fe9ff4ce7d1d1b321d4",
+   "size": 36960
+  },
+  "Scripts/.config/mister_monitor/sidecart_ra.py": {
+   "hash": "40da7ec0e00360bda21419b04c305ce1",
+   "size": 19062
+  },
+  "Scripts/.config/mister_monitor/sidecart_shelves.py": {
+   "hash": "90c791fd552cbf9be28b1a9d589105ae",
+   "size": 18372
+  },
+  "Scripts/MiSTer_Monitor.sh": {
+   "hash": "f4d4c506afe391e56a7445044de227fe",
+   "size": 9854
+  },
+  "Scripts/MiSTer_Monitor_uninstall.sh": {
+   "hash": "90e2cb51e3a716c9e5eeeee471c20494",
+   "size": 3822
+  },
+  "Scripts/start_monitor.sh": {
+   "hash": "a37d3a47a11d10ac546dc406665be363",
+   "size": 1105
+  }
+ },
+ "folders": {
+  "Scripts": {},
+  "Scripts/.config": {},
+  "Scripts/.config/mister_monitor": {},
+  "Scripts/.config/mister_monitor/firmware": {},
+  "Scripts/.config/mister_monitor/lib": {}
+ },
+ "timestamp": 1798485365,
+ "v": 1
+}
