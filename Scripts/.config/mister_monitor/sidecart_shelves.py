@@ -168,6 +168,19 @@ def _save_favs(favs, path=_FAVS):
     with open(path + ".part", "w", encoding="utf-8") as f:
         json.dump(favs, f, indent=1)
     os.replace(path + ".part", path)
+    if path == _FAVS:
+        _mgl_sync_later()
+
+
+def _mgl_sync_later():
+    """MiSTer menu shortcuts (_Favourites/*.mgl) follow the favourites."""
+    def run():
+        try:
+            import sidecart_mgl
+            sidecart_mgl.sync()
+        except Exception as e:
+            print("[sidecart] MGL sync: %s" % e)
+    threading.Thread(target=run, daemon=True).start()
 
 
 def _load_backlog():

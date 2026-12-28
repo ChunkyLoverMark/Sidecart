@@ -39,7 +39,7 @@ from urllib.parse import urlparse
 # /status/version. Bump on every release, together with FIRMWARE_VERSION in
 # the sketches.
 # =============================================================================
-SERVER_VERSION = "1.3.0"   # Sidecart's own numbering (based on MiSTer Monitor 2.12.0)
+SERVER_VERSION = "1.4.0"   # Sidecart's own numbering (based on MiSTer Monitor 2.12.0)
 
 # RetroAchievements resolver (optional sibling module): if it is missing the
 # server still starts and the route reports the error.
@@ -3006,6 +3006,20 @@ class MiSTerStatusHandler(BaseHTTPRequestHandler):
                 gc = _state.get('game_system') or _state.get('core', '')
             try:
                 import sidecart_extras as _sx
+                if what == 'regionimg':
+                    import sidecart_more as _sm
+                    p = _sm.region_paths(gc if a('game', gm) == gm else a('core'), a('game') or gm).get(a('r'))
+                    if not p:
+                        self.send_error_response(404, 'Not found')
+                    else:
+                        with open(p, 'rb') as fh:
+                            data = fh.read()
+                        self.send_response(200)
+                        self.send_header('Content-type', 'image/jpeg')
+                        self.send_header('Content-Length', str(len(data)))
+                        self.end_headers()
+                        self.wfile.write(data)
+                    return
                 if what in ('gallery/img', 'backup/file'):
                     p = (_sx.gallery_file(gc, gp or gm, a('i', '0')) if what == 'gallery/img'
                          else _sx.backup_file(a('day'), a('f')))
@@ -3062,6 +3076,31 @@ class MiSTerStatusHandler(BaseHTTPRequestHandler):
                     r = _sx.restore(a('day'), a('what', 'all'))
                 elif what == 'upstream':
                     r = _sx.upstream()
+                elif what == 'live':
+                    import sidecart_live as _sl
+                    r = _sl.live()
+                elif what in ('radash', 'systems', 'syshelf', 'stats', 'regions'):
+                    import sidecart_more as _sm
+                    if what == 'radash':
+                        gid = a('gid')
+                        if not gid:
+                            try:
+                                import ra_status as _ras
+                                gid = _ras._ra_context.get('game_id', 0)
+                            except Exception:
+                                gid = 0
+                        r = _sm.radash(gid)
+                    elif what == 'systems':
+                        r = _sm.systems(a('p', '0'))
+                    elif what == 'syshelf':
+                        r = _sm.system_shelf(a('sys'))
+                    elif what == 'stats':
+                        r = _sm.stats()
+                    else:
+                        r = _sm.regions(gc if a('game', gm) == gm else a('core'), a('game') or gm)
+                elif what in ('mgl', 'mglsync'):
+                    import sidecart_mgl as _mg
+                    r = _mg.sync() if what == 'mglsync' else _mg.status()
                 else:
                     r = {'status': 'unknown'}
             except Exception as e:
@@ -5040,6 +5079,11 @@ if __name__ == '__main__':
                 _sc_shelves.start_background()
             except Exception as e:
                 print(f"ℹ️ Sidecart background jobs not started: {e}")
+        try:
+            import sidecart_live
+            sidecart_live.start()           # live leaderboards from the RA log
+        except Exception as e:
+            print(f"ℹ️ Sidecart live feed not started: {e}")
         server = ThreadingHTTPServer(('', 8081), MiSTerStatusHandler)
         print("MiSTer Monitor Status Server v2 - port 8081")
         print(f"Version: {SERVER_VERSION}")

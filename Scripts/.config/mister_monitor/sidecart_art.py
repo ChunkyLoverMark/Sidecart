@@ -454,10 +454,10 @@ def _rgb_to_jpeg(px, w, h):
     return jpg
 
 
-def find_regional(system, game, kind):
-    """libretro's picture of this game for the wanted region, as a JPEG
-    path; None when no region is wanted or libretro has none for it."""
-    region = wanted_region(game)
+def find_regional(system, game, kind, region=None):
+    """libretro's picture of this game for the wanted region (or the region
+    given), as a JPEG path; None when libretro has none for it."""
+    region = region or wanted_region(game)
     if not region or kind not in _LR_TYPE or not _load_libs():
         return None
     hit = _lr_find(system, game, kind, region)
