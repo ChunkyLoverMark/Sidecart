@@ -174,6 +174,21 @@ def gallery_file(core, game, i):
 # Quick actions
 # ---------------------------------------------------------------------------
 
+def _update_all_running():
+    """True while an update_all script (or the downloader it runs) is going."""
+    for pid in os.listdir("/proc"):
+        if not pid.isdigit():
+            continue
+        try:
+            with open("/proc/%s/cmdline" % pid, "rb") as f:
+                cmd = f.read().replace(b"\0", b" ")
+        except OSError:
+            continue
+        if b"update_all" in cmd and b"sidecart" not in cmd:
+            return True
+    return False
+
+
 def quick(action, game_path=""):
     import sidecart_shelves as sh
     try:
@@ -189,9 +204,16 @@ def quick(action, game_path=""):
         if action == "update_all":
             # Zaparoo runs the script the way the Scripts menu does, with its
             # output on the TV; leaving a game first is part of that.
+            if _update_all_running():
+                return {"status": "ok", "did": "update_all", "note": "already running"}
             try:
                 sh._rpc("launch", {"text": "**mister.script:update_all.sh"}, timeout=30)
             except Exception:
+                # A slow answer can still mean Zaparoo started it: never run two.
+                import time as _t0
+                _t0.sleep(5)
+                if _update_all_running():
+                    return {"status": "ok", "did": "update_all"}
                 with open("/dev/MiSTer_cmd", "w") as f:
                     f.write("load_core /media/fat/menu.rbf\n")
                 import subprocess, time as _t

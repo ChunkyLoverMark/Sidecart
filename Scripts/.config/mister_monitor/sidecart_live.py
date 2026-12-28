@@ -83,15 +83,25 @@ def _apply(line):
 
 def _follow():
     pos, ino = 0, None
+    emptied, gave_up = False, False
     while True:
         try:
             st = os.stat(LOG)
             if st.st_ino != ino or st.st_size < pos:     # new or emptied file
                 ino, pos = st.st_ino, (st.st_size if ino is None and pos == 0 else 0)
-            if st.st_size > _MAX:
-                open(LOG, "w").close()                    # keep RAM use bounded
-                pos = 0
-                continue
+            if st.st_size > _MAX and not gave_up:
+                if emptied:
+                    # Still large straight after emptying: the MiSTer writes at
+                    # its own offset (a sparse file). Stop emptying, keep following.
+                    gave_up, pos = True, st.st_size
+                    print("[sidecart_live] log keeps its size after emptying - following it as it is")
+                else:
+                    open(LOG, "w").close()                # keep RAM use bounded
+                    emptied, pos = True, 0
+                    time.sleep(2)
+                    continue
+            elif st.st_size <= _MAX:
+                emptied = False
             if st.st_size > pos:
                 with open(LOG, "rb") as f:
                     f.seek(pos)
@@ -99,7 +109,8 @@ def _follow():
                 pos = st.st_size
                 with _lock:
                     for raw in data.decode("utf-8", "replace").splitlines():
-                        if "LEADERBOARD" in raw or "CHALLENGE" in raw or "Hashing ROM" in raw or "GAME LOAD" in raw:
+                        if ("LEADERBOARD" in raw or "CHALLENGE" in raw or "Hashing ROM" in raw or "GAME LOAD" in raw
+                                or "nloading game" in raw or "unload_game" in raw):
                             _apply(raw)
         except FileNotFoundError:
             ino, pos = None, 0

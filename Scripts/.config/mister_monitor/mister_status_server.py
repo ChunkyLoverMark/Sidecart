@@ -40,7 +40,7 @@ from urllib.parse import urlparse
 # /status/version. Bump on every release, together with FIRMWARE_VERSION in
 # the sketches.
 # =============================================================================
-SERVER_VERSION = "1.4.4"   # Sidecart's own numbering (based on MiSTer Monitor 2.12.0)
+SERVER_VERSION = "1.4.5"   # Sidecart's own numbering (based on MiSTer Monitor 2.12.0)
 
 # RetroAchievements resolver (optional sibling module): if it is missing the
 # server still starts and the route reports the error.
@@ -3008,6 +3008,8 @@ class MiSTerStatusHandler(BaseHTTPRequestHandler):
             with _state_lock:
                 gp, gm = _state.get('game_path', ''), _state.get('game', '')
                 gc = _state.get('game_system') or _state.get('core', '')
+            # Save-state key: the running game, or the picked cart game (no file).
+            sk = gp or gm or (('cart:' + a('g')) if a('g') else '')
             try:
                 import sidecart_extras as _sx
                 if what == 'ralist':
@@ -3028,7 +3030,7 @@ class MiSTerStatusHandler(BaseHTTPRequestHandler):
                     return
                 if what == 'statepic':
                     import sidecart_more as _sm
-                    p = _sm.state_pic(gp or gm, a('slot', '1'))
+                    p = _sm.state_pic(sk, a('slot', '1'))
                     if not p:
                         self.send_error_response(404, 'Not found')
                     else:
@@ -3151,17 +3153,17 @@ class MiSTerStatusHandler(BaseHTTPRequestHandler):
                     r = _sk.press(a('a'), a('slot', '1'))
                     if a('a') == 'save' and r.get('status') == 'ok':
                         import sidecart_more as _sm
-                        threading.Thread(target=_sm.capture_state, args=(gp or gm, a('slot', '1')),
+                        threading.Thread(target=_sm.capture_state, args=(sk, a('slot', '1')),
                                          daemon=True).start()
                 elif what == 'statenote':
                     import sidecart_more as _sm
-                    r = _sm.state_note(gp or gm, a('slot', '1'), a('note', ''))
+                    r = _sm.state_note(sk, a('slot', '1'), a('note', ''))
                 elif what == 'report':
                     import sidecart_more as _sm
-                    r = _sm.problem_report(a('tablet', ''), a('note', ''))
+                    r = _sm.problem_report_async(a('tablet', ''), a('note', ''))
                 elif what == 'states':
                     import sidecart_more as _sm
-                    r = _sm.states(gp or gm)
+                    r = _sm.states(sk)
                 elif what == 'cartinfo':
                     import sidecart_more as _sm
                     r = _sm.cart_info(a('sys'), a('game'))
@@ -5161,8 +5163,7 @@ if __name__ == '__main__':
             import sidecart_more
             sidecart_more.start_background()   # weekly Zaparoo rebuild
             import sidecart_keys
-            threading.Thread(target=lambda: (sidecart_keys._get("keys"), sidecart_keys._get("pad")),
-                             daemon=True).start()   # ready before the first tap
+            threading.Thread(target=sidecart_keys.warm, daemon=True).start()   # keyboard ready before the first tap
         except Exception as e:
             print(f"ℹ️ Sidecart weekly jobs not started: {e}")
         try:

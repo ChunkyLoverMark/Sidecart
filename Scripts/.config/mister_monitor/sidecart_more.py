@@ -519,7 +519,7 @@ def _reindex_loop():
             idle = not open("/tmp/ACTIVEGAME").read().strip() if os.path.exists("/tmp/ACTIVEGAME") else True
             core = open("/tmp/CORENAME").read().strip() if os.path.exists("/tmp/CORENAME") else ""
             if (time.time() - _last_reindex() > 7 * 86400 and 2 <= hour <= 6
-                    and (core == "MENU" or idle)):
+                    and core == "MENU" and idle):
                 print("[sidecart] weekly Zaparoo rebuild")
                 reindex_now()
         except Exception as e:
@@ -567,9 +567,16 @@ def health_extra():
 _REPORTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "reports")
 
 
-def problem_report(tablet_ip="", note=""):
-    import shutil, subprocess, urllib.request
+def problem_report_async(tablet_ip="", note=""):
+    """Answers at once: the tablet cannot serve its screenshot while it waits."""
     stamp = time.strftime("%Y%m%d-%H%M%S")
+    threading.Thread(target=problem_report, args=(tablet_ip, note, stamp), daemon=True).start()
+    return {"status": "ok", "report": stamp}
+
+
+def problem_report(tablet_ip="", note="", stamp=None):
+    import shutil, subprocess, urllib.request
+    stamp = stamp or time.strftime("%Y%m%d-%H%M%S")
     d = os.path.join(_REPORTS, stamp)
     os.makedirs(d, exist_ok=True)
     saved = []
@@ -606,6 +613,8 @@ def problem_report(tablet_ip="", note=""):
     if re.match(r"^[0-9.]{7,15}$", tablet_ip or ""):
         for path, name in (("/sidecart/health.json", "tablet_health.json"), ("/screenshot.bmp", "tablet_screen.bmp")):
             try:
+                if path.endswith(".bmp"):
+                    time.sleep(1.5)                       # the tablet finishes drawing its answer
                 with urllib.request.urlopen("http://%s:8080%s" % (tablet_ip, path), timeout=30) as r:
                     put(name, r.read())
             except Exception:

@@ -46,6 +46,8 @@ def _make(name, keys, product, abs_axes=()):
     os.write(fd, dev)
     fcntl.ioctl(fd, _UI_DEV_CREATE)
     time.sleep(1.0)                      # let the MiSTer notice the new device
+    for a in abs_axes:                   # stick centred: 0 would read as held up / left
+        _emit_abs(fd, a, 128)
     return fd
 
 
@@ -83,6 +85,16 @@ def _tap(fd, codes, hold=0.12):
     for c in reversed(codes):
         _emit(fd, c, 0)
         time.sleep(0.03)
+
+
+def warm():
+    """At start-up: the keyboard only. The pad is made on first use, so it can
+    never take player 1 from a controller that connects after the MiSTer starts."""
+    try:
+        with _lock:
+            _get("keys")
+    except OSError:
+        pass
 
 
 def press(action, slot=1):
