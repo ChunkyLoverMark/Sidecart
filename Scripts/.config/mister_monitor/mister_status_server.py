@@ -40,7 +40,7 @@ from urllib.parse import urlparse
 # /status/version. Bump on every release, together with FIRMWARE_VERSION in
 # the sketches.
 # =============================================================================
-SERVER_VERSION = "1.5.1"   # Sidecart's own numbering (based on MiSTer Monitor 2.12.0)
+SERVER_VERSION = "1.5.2"   # Sidecart's own numbering (based on MiSTer Monitor 2.12.0)
 
 # RetroAchievements resolver (optional sibling module): if it is missing the
 # server still starts and the route reports the error.
@@ -3027,6 +3027,21 @@ class MiSTerStatusHandler(BaseHTTPRequestHandler):
                     self.send_header('Content-Length', str(len(data)))
                     self.end_headers()
                     self.wfile.write(data)
+                    return
+                if what == 'padphoto':
+                    # Controller photo for the CONTROLLER tab (pads/<id>.jpg).
+                    pid = re.sub(r'[^a-z0-9]', '', a('id', '').lower())[:12]
+                    p = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'pads', pid + '.jpg')
+                    if not pid or not os.path.isfile(p):
+                        self.send_error_response(404, 'Not found')
+                    else:
+                        with open(p, 'rb') as fh:
+                            data = fh.read()
+                        self.send_response(200)
+                        self.send_header('Content-type', 'image/jpeg')
+                        self.send_header('Content-Length', str(len(data)))
+                        self.end_headers()
+                        self.wfile.write(data)
                     return
                 if what == 'statepic':
                     import sidecart_more as _sm
