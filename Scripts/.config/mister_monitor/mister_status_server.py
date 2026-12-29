@@ -40,7 +40,7 @@ from urllib.parse import urlparse
 # /status/version. Bump on every release, together with FIRMWARE_VERSION in
 # the sketches.
 # =============================================================================
-SERVER_VERSION = "1.4.9"   # Sidecart's own numbering (based on MiSTer Monitor 2.12.0)
+SERVER_VERSION = "1.5.1"   # Sidecart's own numbering (based on MiSTer Monitor 2.12.0)
 
 # RetroAchievements resolver (optional sibling module): if it is missing the
 # server still starts and the route reports the error.
@@ -3327,7 +3327,7 @@ class MiSTerStatusHandler(BaseHTTPRequestHandler):
                 else:
                     self.send_error_response(404, 'no manuals')
             elif path.endswith('/info'):
-                self.send_json_response(get_manual_info(a('core'), a('game'), a('kind', 'manual'), a('d', '0')))
+                self.send_json_response(get_manual_info(a('core'), a('game'), a('kind', 'manual'), a('d', '0'), a('ia', '0')))
             else:
                 data, err = get_manual_page(a('core'), a('game'), a('kind', 'manual'), a('d', '0'), a('p', '0'), a('z', '0'))
                 if data is None:

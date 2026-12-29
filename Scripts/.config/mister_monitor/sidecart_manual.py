@@ -302,6 +302,8 @@ def _find_docs(core, game, kind):
         docs = []
     if kind == 'guide':
         docs += _ia_guides(core, game)
+    elif kind == 'manual' and not docs:
+        docs += _ia_manual_cached(core, game)
     with _lock:
         _doc_cache[key] = (now, docs)
     return docs
@@ -690,10 +692,11 @@ def _ia_words(s):
     return [w for w in re.findall(r"[a-z0-9']+", s.replace("'s ", " ")) if w]
 
 
-def _ia_search(words):
+def _ia_search(words, kind='guide'):
     if not words:
         return []
-    q = 'title:(%s) AND mediatype:texts AND collection:strategyguides' % ' AND '.join(words)
+    col = 'collection:strategyguides' if kind == 'guide' else '(collection:consolemanuals OR collection:gamemanuals)'
+    q = 'title:(%s) AND mediatype:texts AND %s' % (' AND '.join(words), col)
     url = ('https://archive.org/advancedsearch.php?q=' + urllib.parse.quote(q) +
            '&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=imagecount&fl%5B%5D=collection'
            '&rows=40&output=json')
@@ -704,11 +707,12 @@ def _ia_search(words):
         cols = [cols] if isinstance(cols, str) else cols
         if not d.get('identifier') or 'inlibrary' in cols or 'printdisabled' in cols:
             continue                                  # borrow-only: no pages to show
-        try:
-            if int(d.get('imagecount') or 0) <= 0:
-                continue                              # a PDF with no page images
-        except (TypeError, ValueError):
-            continue
+        if kind == 'guide':
+            try:
+                if int(d.get('imagecount') or 0) <= 0:
+                    continue                          # a PDF with no page images
+            except (TypeError, ValueError):
+                continue
         t = d.get('title', '')
         out.append((d['identifier'], t if isinstance(t, str) else ' '.join(t), d.get('imagecount')))
     return out
@@ -728,16 +732,37 @@ def _ia_accept(core, game_words, hit_title):
              and not (w.isdigit() and (len(w) == 4 or w in ('1', '2')))]
     if extra:
         return None
-    return (0 if systems & ours else 1, len(tw))
+    return (1 if systems - ours else 0, 0 if systems & ours else 1, len(tw))
 
 
-def _ia_guides(core, game):
+_IA_MANUAL_WORDS = {'instruction', 'instructions', 'booklet', 'manuals', 'notice',
+                    'spielanleitung', 'anleitung', 'mode', "d'emploi", 'emploi'}
+_IA_FOREIGN = {'german', 'french', 'spanish', 'italian', 'dutch', 'portuguese', 'ger',
+               'fra', 'ita', 'esp', 'spielanleitung', 'anleitung', 'emploi', "d'emploi"}
+
+
+_ia_manual_ids = set()      # Archive items found as manuals (for their label)
+
+
+def _ia_manual_cached(core, game):
+    """Manuals found by an earlier Archive search (no network)."""
+    key = re.sub(r'[^a-z0-9]+', '_', ('m_' + core + '_' + game).lower())[:120]
+    try:
+        with open(os.path.join(_IA_DIR, key + '.json')) as fh:
+            out = [tuple(x) for x in json.load(fh)]
+        _ia_manual_ids.update(p for p, _t in out)
+        return out
+    except Exception:
+        return []
+
+
+def _ia_guides(core, game, kind='guide'):
     """[('ia:<identifier>', title)] for the game, cached for a week."""
     os.makedirs(_IA_DIR, exist_ok=True)
-    key = re.sub(r'[^a-z0-9]+', '_', (core + '_' + game).lower())[:120]
+    key = re.sub(r'[^a-z0-9]+', '_', (('m_' if kind == 'manual' else '') + core + '_' + game).lower())[:120]
     cache = os.path.join(_IA_DIR, key + '.json')
     try:
-        if time.time() - os.path.getmtime(cache) < _IA_TTL:
+        if kind == 'guide' and time.time() - os.path.getmtime(cache) < _IA_TTL:
             with open(cache) as fh:
                 return [tuple(x) for x in json.load(fh)]
     except Exception:
@@ -748,11 +773,19 @@ def _ia_guides(core, game):
     out = []
     try:
         for ws in ([words, main_words] if main_words != words else [words]):
-            hits = _ia_search(ws)
+            hits = _ia_search(ws, kind)
             ranked = []
             for ident, title, _n in hits:
-                k = _ia_accept(core, words if ws is words else main_words, title)
+                t2 = title
+                if kind == 'manual':
+                    tl = set(_ia_words(title))
+                    t2 = ' '.join(w for w in re.findall(r"\S+", title)
+                                  if _ia_words(w) == [] or _ia_words(w)[0] not in _IA_MANUAL_WORDS | _IA_FOREIGN)
+                    t2 = re.sub(r'\[[^\]]*\]', ' ', t2)
+                k = _ia_accept(core, words if ws is words else main_words, t2)
                 if k is not None:
+                    if kind == 'manual':
+                        k = (1 if tl & _IA_FOREIGN else 0,) + tuple(k)   # English first
                     ranked.append((k, ident, title))
             ranked.sort()
             out, titles = [], set()
@@ -783,6 +816,16 @@ def _ia_pages(ident):
         return hit
     m = json.loads(_fetch('https://archive.org/metadata/' + urllib.parse.quote(ident), timeout=30))
     n = int((m.get('metadata') or {}).get('imagecount') or 0)
+    if n <= 0:
+        # Many manual uploads skip imagecount; their page list still says.
+        for fi in m.get('files') or []:
+            name = fi.get('name', '')
+            if name.endswith('_page_numbers.json'):
+                pj = json.loads(_fetch('https://archive.org/download/%s/%s' % (
+                    urllib.parse.quote(ident), urllib.parse.quote(name)), timeout=30))
+                leaves = [int(x.get('leafNum') or 0) for x in pj.get('pages') or []]
+                n = max(leaves) + 1 if leaves else 0
+                break
     _ia_meta[ident] = n
     return n
 
@@ -859,6 +902,8 @@ def _ia_page(ident, p, ahead=True, zoom=False):
 def _label(doc):
     path, extra = doc
     if path.startswith('ia:'):
+        if path in _ia_manual_ids:
+            return 'Archive Manual'
         t = extra.lower()
         if 'player' in t and 'guide' in t:
             return "Player's Guide"
@@ -887,8 +932,12 @@ def _clean_args(core, game, kind):
     return core, game, kind
 
 
-def get_manual_info(core, game, kind='manual', d=0):
+def get_manual_info(core, game, kind='manual', d=0, ia=0):
     core, game, kind = _clean_args(core, game, kind)
+    if str(ia) == '1' and kind == 'manual' and game:
+        _ia_guides(core, game, 'manual')              # search the Archive now
+        with _lock:
+            _doc_cache.pop((core, game, kind), None)
     out = {'status': 'not_found', 'docs': 0, 'd': 0, 'pages': 0, 'kind': kind,
            'timestamp': int(time.time())}
     if not game:
