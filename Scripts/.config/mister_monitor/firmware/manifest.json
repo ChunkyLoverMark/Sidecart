@@ -1,5 +1,5 @@
 {
-  "version": "1.6.2",
+  "version": "1.6.3",
   "boards": {
     "guition10inch_v3": {
       "file": "guition10inch_v3.bin",
@@ -7,5 +7,5 @@
       "md5": "8f26cd4d30566fb298182fda55486eee"
     }
   },
-  "notes": "1.6.2: favourite games kept on the tablet - pictures, details and manual/guide pages copied to the memory card while the screen is idle and never tidied away; the MiSTer gets favourites ready too, so the phone opens them faster; screen previews leave attract mode"
+  "notes": "1.6.3: faster and more responsive - carousel cards fetched in the background before you need them (about a third of a second per card), the chip's own JPEG decoder for pictures, manual pinch and pan redraw without decoding again, memory-card tidy done in tiny slices, a ring shows the moment you touch the tablet, and buttons on the phone react the instant you press them"
 }

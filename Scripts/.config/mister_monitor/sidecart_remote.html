@@ -18,7 +18,10 @@ h1{margin:0;font-size:19px;font-weight:500;letter-spacing:3px;color:var(--gold);
 .views button{flex:1;background:none;border:0;border-bottom:3px solid transparent;color:var(--dim);font-size:15px;padding:10px 0}
 .views button.on{color:#fff;border-color:var(--gold)}
 .views button:disabled{opacity:.35}
-button{font:inherit;cursor:pointer}
+button{font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+/* instant feedback the moment a finger lands, as on the tablet */
+button,.card[onclick],[data-tap]{transition:transform .08s,filter .08s}
+button:active,.card[onclick]:active,[data-tap]:active{transform:scale(.96);filter:brightness(1.35)}
 .search{display:flex;gap:8px;padding:10px 14px 0}
 .search input{flex:1;background:#111;border:1px solid #333;border-radius:10px;color:#fff;font-size:17px;padding:11px 12px}
 .search button,.chip,.act,.btn{background:#1a1a1a;color:#ddd;border:1px solid #333;border-radius:10px;font-size:15px;padding:10px 14px}
