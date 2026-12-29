@@ -40,7 +40,7 @@ from urllib.parse import urlparse
 # /status/version. Bump on every release, together with FIRMWARE_VERSION in
 # the sketches.
 # =============================================================================
-SERVER_VERSION = "1.5.6"   # Sidecart's own numbering (based on MiSTer Monitor 2.12.0)
+SERVER_VERSION = "1.5.7"   # Sidecart's own numbering (based on MiSTer Monitor 2.12.0)
 
 # RetroAchievements resolver (optional sibling module): if it is missing the
 # server still starts and the route reports the error.

@@ -88,6 +88,27 @@ button{font:inherit;cursor:pointer}
 .grid2 .btn{padding:16px 6px;font-size:15px}
 .btn.on{background:var(--gold);color:#000;border-color:var(--gold)}
 .note{font-size:13px;color:var(--dim);margin-top:10px;line-height:1.5}
+/* carousel */
+.card{background:var(--card);border:1px solid #2a2a2a;border-radius:14px;padding:12px;margin-top:4px}
+.card .cv{display:flex;gap:12px}
+.card .cv img{width:40%;max-width:200px;aspect-ratio:3/4;object-fit:contain;background:#0b0b0b;border-radius:6px;flex:none}
+.card h2{margin:0 0 4px;font-size:19px;font-weight:600;overflow-wrap:anywhere}
+.card .sys{color:var(--cyan);font-size:14px;margin-bottom:8px}
+.card .meta{font-size:13px;color:var(--dim);line-height:1.5}
+.nav{display:flex;gap:8px;margin-top:12px}
+.nav button{flex:1;padding:14px 0;font-size:16px;border-radius:12px;border:1px solid #333;background:#1a1a1a;color:#ddd}
+.nav .playc{background:var(--green);color:#000;border:0;font-weight:700;flex:1.4}
+.cnt{font-size:13px;color:var(--dim);text-align:center;margin-top:8px}
+.timer{height:3px;background:#222;border-radius:2px;margin-top:10px;overflow:hidden}
+.timer i{display:block;height:100%;width:0;background:var(--gold)}
+#attract{position:fixed;inset:0;background:#000;z-index:12;display:none;flex-direction:column}
+#attract .fr{flex:1;overflow:hidden;position:relative}
+#attract .fr img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform:scale(1.15);opacity:0;transition:opacity .8s}
+#attract .fr img.go{transform:scale(1);opacity:1;transition:opacity .8s,transform 11s cubic-bezier(.45,0,.55,1)}
+#attract .cap{border-top:2px solid var(--gold);padding:14px 16px calc(16px + env(safe-area-inset-bottom))}
+#attract .cap b{display:block;font-size:20px;font-weight:600}
+#attract .cap span{color:var(--cyan);font-size:14px}
+#attract .cap em{float:right;font-style:normal;color:var(--dim);font-size:12px;margin-top:4px}
 #zoom{position:fixed;inset:0;background:#000;z-index:10;display:none;overflow:auto;touch-action:pan-x pan-y pinch-zoom}
 #zoom img{display:block;width:100%;height:auto;transform-origin:0 0}
 #zoom .x{position:fixed;top:calc(10px + env(safe-area-inset-top));right:12px;z-index:11;background:#222;color:#fff;border:1px solid #444;border-radius:20px;padding:8px 16px}
@@ -96,13 +117,18 @@ button{font:inherit;cursor:pointer}
 <header id="hdr">
  <div class="top"><h1>SIDECART</h1></div>
  <div id="now">&nbsp;</div>
- <div class="views"><button id="vGame" disabled>Now playing</button><button id="vGames" class="on">Games</button></div>
+ <div class="views"><button id="vGame" disabled>Now playing</button><button id="vCar">Carousel</button><button id="vGames" class="on">Games</button></div>
 </header>
 
 <section id="gamesView">
  <form class="search" id="sf"><input id="q" type="search" enterkeyhint="search" placeholder="Search your games" autocomplete="off"><button>Search</button></form>
  <div class="chips" id="chips"></div>
  <div id="list"><div class="empty">Loading...</div></div>
+</section>
+
+<section id="carView" hidden>
+ <div class="chips" id="carChips"></div>
+ <div class="pane" id="carPane"><div class="empty">Loading...</div></div>
 </section>
 
 <section id="gameView" hidden>
@@ -114,6 +140,7 @@ button{font:inherit;cursor:pointer}
  <button class="act" data-a="menu">MiSTer menu</button>
  <button class="act" data-a="random">Surprise me</button>
 </div>
+<div id="attract"><div class="fr" id="atFr"></div><div class="cap"><em>TAP TO BROWSE</em><b id="atT"></b><span id="atS"></span></div></div>
 <div id="zoom"><button class="x" id="zx">Close</button><img id="zimg" alt=""><div class="zl" id="zl"></div></div>
 <div id="msg"></div>
 <script>
@@ -156,15 +183,18 @@ document.querySelectorAll(".act").forEach(b=>b.onclick=()=>{
 /* ---------------- Views ---------------- */
 let view="games",G=null,tab="overview";
 function setView(v){
- view=v;$("vGame").classList.toggle("on",v=="game");$("vGames").classList.toggle("on",v=="games");
- $("gameView").hidden=v!="game";$("gamesView").hidden=v!="games";hh();
+ view=v;$("vGame").classList.toggle("on",v=="game");$("vGames").classList.toggle("on",v=="games");$("vCar").classList.toggle("on",v=="car");
+ $("gameView").hidden=v!="game";$("gamesView").hidden=v!="games";$("carView").hidden=v!="car";hh();
  if(v=="game")showTab(tab);
+ if(v=="car")carShow(CI);else carStop();
 }
+$("vCar").onclick=()=>setView("car");
 $("vGame").onclick=()=>{if(G)setView("game")};
 $("vGames").onclick=()=>setView("games");
 
 // ?core=&game=&tab= shows that game's tabs without it running (for checking the page).
 const PV=new URLSearchParams(location.search);
+let first=true;
 function now(){
  (PV.get("game")?Promise.resolve({status:"ok",core:PV.get("core")||"",game:PV.get("game"),console:PV.get("core")||""}):J("/sidecart/x/phonegame")).then(j=>{
   const playing=j.status=="ok";
@@ -173,8 +203,9 @@ function now(){
   const key=playing?j.core+"|"+j.game:"";
   if(key!=(G?G.core+"|"+G.game:"")){
    G=playing?j:null;RA=null;DOCS={};REG=null;
-   if(G){tab=PV.get("tab")||"overview";setView("game")}else if(view=="game")setView("games");
-  }
+   if(G){tab=PV.get("tab")||"overview";stopAttract();setView("game")}else if(view=="game")setView("car");
+  }else if(first&&!G)setView(PV.get("view")||"car");
+  first=false;
  }).catch(()=>{});
 }
 
@@ -387,6 +418,68 @@ function quick(p){
   b.classList.remove("arm");b.textContent=Q.find(q=>q[0]==a)[1];b.style.background="";
   J("/sidecart/x/quick?a="+a).then(j=>{toast(j.status=="ok"?(a=="update_all"?"Update All is running on the TV":"Done - the MiSTer is on it"):"Could not do that ("+j.status+")");setTimeout(now,6000)}).catch(()=>toast("The MiSTer did not answer"))};
 }
+
+/* ---------------- Carousel (same cards as the tablet) ---------------- */
+const RA_SHELVES=["ra","hunt","mastered"];
+let CS="ra",CI=0,CN=0,CARD=null,CT=null,CSHELVES=["ra","hunt","recent","favs","season","coop","random"],CTITLES={ra:"RetroAchievements",hunt:"Almost mastered",mastered:"Mastered",recent:"Recent",favs:"Favourites",backlog:"Want to play",season:"Seasonal",coop:"Two players",random:"Random picks",dusty:"Not played lately",search:"Search"};
+const CAR_SECS=20;
+function carChips(){$("carChips").innerHTML='<button class="chip" id="atB" style="border-color:var(--gold);color:var(--gold)">\u25B6 Attract mode</button>'+
+ CSHELVES.map(k=>'<button class="chip'+(k==CS?' on':'')+'" data-cs="'+k+'">'+esc(CTITLES[k]||k)+'</button>').join("");
+ $("atB").onclick=startAttract;}
+$("carChips").onclick=e=>{const k=e.target.dataset.cs;if(k){CS=k;CI=0;carShow(0)}};
+function carStop(){clearTimeout(CT);CT=null}
+function carTimer(){carStop();const t=document.querySelector(".timer i");if(t){t.style.transition="none";t.style.width="0";requestAnimationFrame(()=>requestAnimationFrame(()=>{t.style.transition="width "+CAR_SECS+"s linear";t.style.width="100%"}))}
+ CT=setTimeout(()=>{if(view=="car"&&!document.hidden)carShow(CI+1)},CAR_SECS*1000)}
+function carShow(i){
+ carChips();const p=$("carPane"),ra=RA_SHELVES.includes(CS);
+ const u=ra?"/sidecart/ra/library?i="+Math.max(0,i)+(CS!="ra"?"&o="+CS:""):"/sidecart/shelf?s="+CS+"&i="+Math.max(0,i);
+ if(!CARD)p.innerHTML='<div class="empty">Loading...</div>';
+ J(u).then(j=>{
+  if(view!="car")return;
+  if(j.shelves){const l=j.shelves.split(",").filter(x=>x);if(l.length)CSHELVES=l;carChips()}
+  if(j.status!="ok"||!(j.count>0)){CARD=null;p.innerHTML='<div class="empty">'+(j.status=="no_credentials"?"Add your RetroAchievements login to see this shelf.":"Nothing on this shelf yet.")+'</div>'+
+   '<div class="nav"><button id="cNext">Next shelf \u203A</button></div>';$("cNext").onclick=()=>{CS=CSHELVES[(CSHELVES.indexOf(CS)+1)%CSHELVES.length];carShow(0)};carStop();return}
+  CARD=j;CI=j.index;CN=j.count;
+  const img=ra?"/sidecart/ra/img?p="+enc(j.g_boxart||j.g_icon||""):"/sidecart/shelf/art?s="+CS+"&i="+j.index+"&kind=box";
+  const days=j.g_last_days,lp=days==null||days<0?"Not played yet":days==0?"Played today":days==1?"Played yesterday":"Last played "+days+" days ago";
+  let meta='';
+  if(ra){const pct=j.g_total?Math.round(j.g_earned*100/j.g_total):0;
+   meta='<div style="margin-top:4px">'+j.g_earned+' / '+j.g_total+' achievements</div><div class="bar"><i style="width:'+pct+'%"></i></div><div class="meta">'+j.g_points+' / '+j.g_points_total+' points<br>'+lp+'</div>'}
+  else meta='<div class="meta">'+[j.g_year&&j.g_year!="N/A"?j.g_year:"",j.g_genre,j.g_players?j.g_players+" player"+(j.g_players=="1"?"":"s"):""].filter(x=>x).map(esc).join(" &middot; ")+'<br>'+lp+(j.g_plays?' &middot; played '+j.g_plays+' time'+(j.g_plays==1?'':'s'):'')+'</div>';
+  let h='<div class="card"><div class="cv"><img alt="" src="'+img+'" onerror="this.style.visibility=\'hidden\'"><div style="min-width:0"><h2>'+esc(j.g_title)+'</h2><div class="sys">'+esc(j.g_console)+'</div>'+meta+'</div></div>';
+  if(ra&&j.t_count>0){h+='<div class="sect">STILL TO EARN</div>';for(let k=0;k<j.t_count;k++)h+='<div class="ach l"><img loading="lazy" alt="" src="/sidecart/ra/img?p='+enc(j["t"+k+"_img"])+'"><div class="t"><div class="n">'+esc(j["t"+k+"_title"])+' <span style="color:var(--dim);font-size:13px">('+j["t"+k+"_pts"]+' pts)</span></div><div class="d">'+esc(j["t"+k+"_desc"])+'</div></div></div>'}
+  h+='<div class="timer"><i></i></div></div><div class="nav"><button id="cPrev">\u2039 Prev</button><button class="playc" id="cPlay">Play</button><button id="cNext">Next \u203A</button></div><div class="cnt">'+(j.index+1)+' / '+j.count+' &middot; '+esc(CTITLES[CS]||j.shelf_title||CS)+'</div>';
+  p.innerHTML=h;
+  $("cPrev").onclick=()=>carShow((CI-1+CN)%CN);$("cNext").onclick=()=>carShow((CI+1)%CN);
+  $("cPlay").onclick=()=>{const b=$("cPlay");b.disabled=true;b.textContent="Loading...";carStop();
+   J(ra?"/sidecart/ra/launch?gid="+j.g_id:"/sidecart/shelf/launch?s="+CS+"&i="+j.index).then(r=>{toast(r.status=="ok"?"Starting "+j.g_title:r.status=="not_found"?"This game was not found on your MiSTer":"Could not start it ("+r.status+")");setTimeout(now,6000)})
+   .catch(()=>toast("The MiSTer did not answer")).finally(()=>{b.disabled=false;b.textContent="Play";carTimer()})};
+  carTimer();
+ }).catch(()=>{p.innerHTML='<div class="empty">The MiSTer did not answer.</div>';carStop()});
+}
+
+/* ---------------- Attract mode: random games, slow zoom out ---------------- */
+let AT=null;
+function attractFrame(){
+ J("/sidecart/shelf?s=random&i="+Math.floor(Math.random()*1000)).then(j=>{
+  if(!AT)return;if(j.status!="ok"){AT=setTimeout(attractFrame,5000);return}
+  const base="/sidecart/shelf/art?s=random&i="+j.index+"&kind=",kinds=["snap","title","box"];let k=0;
+  const im=new Image();im.alt="";
+  im.onerror=()=>{if(++k<kinds.length)im.src=base+kinds[k];else AT=setTimeout(attractFrame,1500)};
+  im.onload=()=>{if(!AT)return;const fr=$("atFr"),old=[...fr.children];fr.appendChild(im);
+   requestAnimationFrame(()=>requestAnimationFrame(()=>im.classList.add("go")));setTimeout(()=>old.forEach(o=>o.remove()),900);
+   $("atT").textContent=j.g_title||"";$("atS").textContent=(j.g_console||"")+(j.g_year&&j.g_year!="N/A"?"  \u2013  "+j.g_year:"");
+   AT=setTimeout(attractFrame,12000)};
+  im.src=base+kinds[0];
+ }).catch(()=>{if(AT)AT=setTimeout(attractFrame,8000)});
+}
+function startAttract(){if(AT)return;carStop();$("attract").style.display="flex";$("atFr").innerHTML="";AT=1;attractFrame();
+ if(navigator.wakeLock)navigator.wakeLock.request("screen").then(l=>AT_LOCK=l).catch(()=>{})}
+let AT_LOCK=null;
+function stopAttract(){if(!AT)return;clearTimeout(AT);AT=null;$("attract").style.display="none";$("atFr").innerHTML="";if(AT_LOCK){AT_LOCK.release().catch(()=>{});AT_LOCK=null}if(view=="car")carShow(CI)}
+$("attract").onclick=stopAttract;
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&view=="car"&&!AT)carShow(CI)});
+if(PV.get("attract"))setTimeout(startAttract,500);
 
 load("recent");now();setInterval(now,10000);hh();addEventListener("resize",hh);
 </script>
