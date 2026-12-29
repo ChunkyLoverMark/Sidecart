@@ -210,13 +210,13 @@ function now(){
 }
 
 /* ---------------- Game tabs ---------------- */
-const TABS=[["overview","Overview"],["ach","Achievements"],["manual","Manual"],["guide","Guide"],["pad","Controller"],["controls","Save / Load"],["cheats","Cheats"],["video","Video"],["scores","Scores"],["photos","Photos"],["quick","Quick"]];
+const TABS=[["overview","Overview"],["ach","Achievements"],["manual","Manual"],["guide","Guide"],["pad","Controller"],["controls","Save / Load"],["video","Video"],["scores","Scores"],["photos","Photos"],["quick","Quick"]];
 function tabs(){$("tabs").innerHTML=TABS.map(([k,l])=>'<button class="tab'+(k==tab?' on':'')+'" data-t="'+k+'">'+l+'</button>').join("")}
 $("tabs").onclick=e=>{const t=e.target.dataset.t;if(t)showTab(t)};
 function showTab(t){
  tab=t;tabs();if(!G)return;const p=$("pane");
  if(t=="overview")overview(p);else if(t=="ach")achievements(p);else if(t=="manual"||t=="guide")docs(p,t);
- else if(t=="pad")pad(p);else if(t=="controls")controls(p);else if(t=="cheats")cheats(p);else if(t=="video")video(p);
+ else if(t=="pad")pad(p);else if(t=="controls")controls(p);else if(t=="video")video(p);
  else if(t=="scores")scores(p);else if(t=="photos")photos(p);else quick(p);
 }
 const art=k=>"/sidecart/art?core="+enc(G.core)+"&game="+enc(G.game)+"&kind="+k+"&r="+(REGV||0);
@@ -360,19 +360,6 @@ function controls(p){
  };
 }
 
-function cheats(p){
- if(PV.get("game")){p.innerHTML='<div class="empty">Start the game to see its cheat codes.</div>';return}
- p.innerHTML='<div class="empty">Loading cheats...</div>';
- J("/sidecart/cheats").then(j=>{
-  if(j.status!="ok"){p.innerHTML='<div class="sect">NO CHEAT CODES FOR THIS GAME</div><div class="note">Update All can download cheats for most systems: turn on Cheats in its settings.</div>';return}
-  let h='<div class="sect">CHEAT CODES ('+j.total+')</div><div class="note">To use one: open the in-game menu (button below), choose Cheats, and tick it.</div>'+
-   '<button class="big" id="chM">Open in-game menu on the TV</button><div style="margin-top:12px">';
-  for(let i=0;i<j.count;i++)h+='<div class="ach"><div class="t"><div class="n">'+esc(j["c"+i])+'</div></div></div>';
-  if(j.total>j.count)h+='<div class="note">...and '+(j.total-j.count)+' more in the MiSTer menu.</div>';
-  p.innerHTML=h+'</div>';
-  $("chM").onclick=()=>J("/sidecart/x/keys?a=menu").then(r=>toast(r.status=="ok"?"Menu opened on the TV":"Could not do that"));
- }).catch(()=>p.innerHTML='<div class="empty">The MiSTer did not answer.</div>');
-}
 function cleanTitle(g){return g.replace(/[\(\[][^\)\]]*[\)\]]/g,"").replace(/\s+/g," ").trim()}
 function video(p){
  const t=cleanTitle(G.game),sys=(G.console||G.core).split("/")[0];
