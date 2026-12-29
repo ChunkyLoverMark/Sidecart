@@ -40,7 +40,7 @@ from urllib.parse import urlparse
 # /status/version. Bump on every release, together with FIRMWARE_VERSION in
 # the sketches.
 # =============================================================================
-SERVER_VERSION = "1.5.4"   # Sidecart's own numbering (based on MiSTer Monitor 2.12.0)
+SERVER_VERSION = "1.5.5"   # Sidecart's own numbering (based on MiSTer Monitor 2.12.0)
 
 # RetroAchievements resolver (optional sibling module): if it is missing the
 # server still starts and the route reports the error.
@@ -3170,6 +3170,15 @@ class MiSTerStatusHandler(BaseHTTPRequestHandler):
                         import sidecart_more as _sm
                         threading.Thread(target=_sm.capture_state, args=(sk, a('slot', '1')),
                                          daemon=True).start()
+                elif what == 'phonegame':
+                    import sidecart_more as _sm
+                    r = _sm.phone_game(gp, gm, gc)
+                elif what == 'padsjson':
+                    try:
+                        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'pads', 'pads.json'), encoding='utf-8') as fh:
+                            r = json.load(fh)
+                    except (OSError, ValueError):
+                        r = {'status': 'missing'}
                 elif what == 'statenote':
                     import sidecart_more as _sm
                     r = _sm.state_note(sk, a('slot', '1'), a('note', ''))

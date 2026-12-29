@@ -1,20 +1,27 @@
 <!DOCTYPE html>
-<!-- Sidecart (based on MiSTer Monitor) - phone remote. SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- Sidecart (based on MiSTer Monitor) - phone companion. SPDX-License-Identifier: AGPL-3.0-or-later -->
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#000000">
-<title>Sidecart remote</title>
+<title>Sidecart</title>
 <style>
-:root{--gold:#FFD400;--cyan:#00E5FF;--green:#22d36b;--line:#222;--dim:#8a8a8a}
+:root{--gold:#FFD400;--cyan:#00E5FF;--green:#22d36b;--red:#ff4d4d;--line:#222;--dim:#8a8a8a;--card:#141414}
 *{box-sizing:border-box}
-body{margin:0;background:#000;color:#eee;font-family:system-ui,-apple-system,sans-serif;padding-bottom:env(safe-area-inset-bottom)}
-header{position:sticky;top:0;background:#000;z-index:2;padding:14px 14px 8px;border-bottom:1px solid var(--line)}
-h1{margin:0;font-size:20px;font-weight:500;letter-spacing:3px;color:var(--gold)}
-#now{margin-top:6px;font-size:14px;color:var(--dim);min-height:18px}
+html,body{overflow-x:hidden}
+body{margin:0;background:#000;color:#eee;font-family:system-ui,-apple-system,sans-serif;padding-bottom:calc(70px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;background:#000;z-index:3;padding:12px 14px 0;border-bottom:1px solid var(--line)}
+.top{display:flex;align-items:center;gap:10px}
+h1{margin:0;font-size:19px;font-weight:500;letter-spacing:3px;color:var(--gold);flex:1}
+#now{margin-top:4px;font-size:14px;color:var(--dim);min-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #now b{color:var(--green);font-weight:500}
-.search{display:flex;gap:8px;margin-top:10px}
+.views{display:flex;margin-top:8px}
+.views button{flex:1;background:none;border:0;border-bottom:3px solid transparent;color:var(--dim);font-size:15px;padding:10px 0}
+.views button.on{color:#fff;border-color:var(--gold)}
+.views button:disabled{opacity:.35}
+button{font:inherit;cursor:pointer}
+.search{display:flex;gap:8px;padding:10px 14px 0}
 .search input{flex:1;background:#111;border:1px solid #333;border-radius:10px;color:#fff;font-size:17px;padding:11px 12px}
-.search button,.chip,.act{background:#1a1a1a;color:#ddd;border:1px solid #333;border-radius:10px;font-size:15px;padding:10px 14px}
+.search button,.chip,.act,.btn{background:#1a1a1a;color:#ddd;border:1px solid #333;border-radius:10px;font-size:15px;padding:10px 14px}
 .search button{background:var(--gold);color:#000;border:0}
 .chips{display:flex;gap:8px;overflow-x:auto;padding:10px 14px;scrollbar-width:none}
 .chips::-webkit-scrollbar{display:none}
@@ -27,38 +34,106 @@ h1{margin:0;font-size:20px;font-weight:500;letter-spacing:3px;color:var(--gold)}
 .g .n{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .g .c{font-size:13px;color:var(--dim);margin-top:3px}
 .g .play{background:var(--green);color:#000;border:0;border-radius:10px;padding:10px 16px;font-size:15px;font-weight:600}
-.acts{display:flex;gap:8px;padding:12px 14px;border-top:1px solid var(--line);position:sticky;bottom:0;background:#000}
+.acts{display:flex;gap:8px;padding:10px 14px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);position:fixed;left:0;right:0;bottom:0;background:#000;z-index:3}
 .act{flex:1}
-#msg{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);background:#111;border:1px solid #333;border-radius:20px;
- padding:10px 18px;font-size:14px;opacity:0;transition:opacity .25s;pointer-events:none}
+#msg{position:fixed;left:50%;bottom:86px;transform:translateX(-50%);background:#111;border:1px solid #333;border-radius:20px;
+ padding:10px 18px;font-size:14px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:9;max-width:90vw;text-align:center}
 #msg.show{opacity:1}
 .empty{color:var(--dim);padding:30px 10px;text-align:center}
+/* game view */
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:10px 14px;scrollbar-width:none;position:sticky;top:var(--hh,110px);background:#000;z-index:2}
+.tabs::-webkit-scrollbar{display:none}
+.tab{white-space:nowrap;background:#111;border:1px solid #2a2a2a;color:#bbb;border-radius:20px;padding:8px 14px;font-size:14px}
+.tab.on{background:var(--gold);color:#000;border-color:var(--gold)}
+.pane{padding:4px 14px 20px}
+.hero{display:flex;gap:14px;align-items:flex-start}
+.hero .box{width:42%;max-width:220px;flex:none;border-radius:6px;background:#0b0b0b;aspect-ratio:3/4;object-fit:contain}
+.hero>div{min-width:0;overflow-wrap:anywhere}
+.hero h2{margin:0 0 4px;font-size:20px;font-weight:600}
+.hero .sys{color:var(--cyan);font-size:15px;margin-bottom:10px}
+.kv{font-size:14px;line-height:1.55}
+.kv span{color:var(--dim);display:inline-block;min-width:82px}
+.strip{display:flex;gap:8px;overflow-x:auto;margin-top:14px;scrollbar-width:none}
+.strip img{height:120px;border-radius:6px;background:#0b0b0b;flex:none}
+.sect{margin-top:18px;font-size:13px;letter-spacing:2px;color:var(--gold)}
+.bar{height:10px;border:1px solid var(--green);border-radius:6px;margin:8px 0 4px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--green)}
+.regions{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.regions .chip{padding:7px 12px;font-size:13px}
+.ach{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
+.ach img{width:48px;height:48px;border-radius:4px;background:#111;flex:none}
+.ach.l img{filter:grayscale(1);opacity:.55}
+.ach .t{flex:1;min-width:0}
+.ach .n{font-size:15px}
+.ach .d{font-size:13px;color:var(--dim);margin-top:2px}
+.ach .p{font-size:12px;color:var(--dim);text-align:right;flex:none;min-width:54px}
+.ach.e .n{color:var(--green)}
+.docs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.page{width:100%;display:block;margin:0 0 10px;border-radius:4px;background:#0b0b0b;min-height:200px}
+.big{display:block;width:100%;padding:16px;font-size:16px;margin-top:14px;background:#1d1d1d;border:1px solid #444;border-radius:12px;color:#fff}
+.big.go{background:var(--gold);color:#000;border:0;font-weight:600}
+.pad{position:relative;width:100%;margin-top:6px}
+.pad svg{width:100%;height:auto;display:block}
+.credit{font-size:11px;color:var(--dim);margin-top:6px}
+.slots{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:10px}
+.slot{background:var(--card);border:1px solid #2a2a2a;border-radius:12px;padding:8px}
+.slot img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:6px;background:#0b0b0b;display:block}
+.slot .lbl{font-size:13px;color:var(--dim);margin:6px 0;min-height:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.slot .row{display:flex;gap:6px}
+.slot button{flex:1;padding:16px 0;font-size:17px;font-weight:700;border-radius:10px;border:0}
+.sv{background:var(--green);color:#000}
+.ld{background:var(--cyan);color:#000}
+.ld.arm{background:var(--red);color:#fff}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.grid2 .btn{padding:16px 6px;font-size:15px}
+.btn.on{background:var(--gold);color:#000;border-color:var(--gold)}
+.note{font-size:13px;color:var(--dim);margin-top:10px;line-height:1.5}
+#zoom{position:fixed;inset:0;background:#000;z-index:10;display:none;overflow:auto;touch-action:pan-x pan-y pinch-zoom}
+#zoom img{display:block;width:100%;height:auto;transform-origin:0 0}
+#zoom .x{position:fixed;top:calc(10px + env(safe-area-inset-top));right:12px;z-index:11;background:#222;color:#fff;border:1px solid #444;border-radius:20px;padding:8px 16px}
+#zoom .zl{position:fixed;bottom:calc(14px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:11;background:#111c;border-radius:16px;padding:6px 14px;font-size:13px;color:#ccc}
 </style></head><body>
-<header>
- <h1>SIDECART</h1>
+<header id="hdr">
+ <div class="top"><h1>SIDECART</h1></div>
  <div id="now">&nbsp;</div>
- <form class="search" id="sf"><input id="q" type="search" placeholder="Search your games" autocomplete="off"><button>Search</button></form>
+ <div class="views"><button id="vGame" disabled>Now playing</button><button id="vGames" class="on">Games</button></div>
 </header>
-<div class="chips" id="chips"></div>
-<div id="list"><div class="empty">Loading...</div></div>
+
+<section id="gamesView">
+ <form class="search" id="sf"><input id="q" type="search" enterkeyhint="search" placeholder="Search your games" autocomplete="off"><button>Search</button></form>
+ <div class="chips" id="chips"></div>
+ <div id="list"><div class="empty">Loading...</div></div>
+</section>
+
+<section id="gameView" hidden>
+ <div class="tabs" id="tabs"></div>
+ <div class="pane" id="pane"></div>
+</section>
+
 <div class="acts">
  <button class="act" data-a="menu">MiSTer menu</button>
  <button class="act" data-a="random">Surprise me</button>
 </div>
+<div id="zoom"><button class="x" id="zx">Close</button><img id="zimg" alt=""><div class="zl" id="zl"></div></div>
 <div id="msg"></div>
 <script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const enc=encodeURIComponent;
+function toast(t){const m=$("msg");m.textContent=t;m.classList.add("show");clearTimeout(m._t);m._t=setTimeout(()=>m.classList.remove("show"),2600)}
+const J=u=>fetch(u).then(r=>r.json());
+function hh(){document.documentElement.style.setProperty("--hh",$("hdr").offsetHeight+"px")}
+
+/* ---------------- Games (shelves and search) ---------------- */
 const SHELVES=[["recent","Recent"],["favs","Favourites"],["backlog","Want to play"],["season","Seasonal"],["coop","Two players"],["dusty","Not played lately"],["random","Random"]];
 let shelf="recent";
-const $=id=>document.getElementById(id);
-function toast(t){const m=$("msg");m.textContent=t;m.classList.add("show");clearTimeout(m._t);m._t=setTimeout(()=>m.classList.remove("show"),2500)}
 function chips(){
  $("chips").innerHTML=SHELVES.map(([k,l])=>'<button class="chip'+(k==shelf?' on':'')+'" data-s="'+k+'">'+l+'</button>').join("")+
   (shelf=="search"?'<button class="chip on" data-s="search">Search results</button>':"");
 }
-function esc(s){return String(s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
 function load(s){
  shelf=s;chips();$("list").innerHTML='<div class="empty">Loading...</div>';
- fetch("/sidecart/x/list?s="+s).then(r=>r.json()).then(j=>{
+ J("/sidecart/x/list?s="+s).then(j=>{
   const it=j.items||[];
   if(!it.length){$("list").innerHTML='<div class="empty">Nothing on this shelf yet.</div>';return}
   $("list").innerHTML=it.map(g=>'<div class="g"><img loading="lazy" alt="" src="/sidecart/shelf/art?s='+s+'&i='+g.i+'&kind=box" onerror="this.style.visibility=\'hidden\'">'+
@@ -68,20 +143,191 @@ function load(s){
 }
 $("chips").onclick=e=>{const s=e.target.dataset.s;if(s&&s!="search")load(s)};
 $("sf").onsubmit=e=>{e.preventDefault();const q=$("q").value.trim();if(q.length<2)return;$("q").blur();
- fetch("/sidecart/search?q="+encodeURIComponent(q)).then(r=>r.json()).then(j=>{if(!j.count){toast("No games called \u201c"+q+"\u201d");return}load("search")})};
+ $("list").innerHTML='<div class="empty">Searching...</div>';
+ J("/sidecart/search?q="+enc(q)).then(j=>{if(!j.count){toast("No games called \u201c"+q+"\u201d");load(shelf=="search"?"recent":shelf);return}load("search")})};
 $("list").onclick=e=>{const b=e.target.closest(".play");if(!b)return;b.disabled=true;b.textContent="...";
- fetch("/sidecart/shelf/launch?s="+shelf+"&i="+b.dataset.i).then(r=>r.json()).then(j=>{
+ J("/sidecart/shelf/launch?s="+shelf+"&i="+b.dataset.i).then(j=>{
   toast(j.status=="ok"?"Starting "+b.dataset.n:"Could not start it ("+j.status+")");setTimeout(now,6000)})
- .finally(()=>{b.disabled=false;b.textContent="Play"})};
+ .catch(()=>toast("The MiSTer did not answer")).finally(()=>{b.disabled=false;b.textContent="Play"})};
 document.querySelectorAll(".act").forEach(b=>b.onclick=()=>{
  const a=b.dataset.a;if(a=="menu"&&!confirm("Leave the game and go back to the MiSTer menu?"))return;
- fetch("/sidecart/x/quick?a="+a).then(r=>r.json()).then(j=>{toast(j.status=="ok"?(a=="menu"?"Back to the menu":"Starting something random"):"Could not do that");setTimeout(now,6000)})});
+ J("/sidecart/x/quick?a="+a).then(j=>{toast(j.status=="ok"?(a=="menu"?"Back to the menu":"Starting something random"):"Could not do that");setTimeout(now,6000)})});
+
+/* ---------------- Views ---------------- */
+let view="games",G=null,tab="overview";
+function setView(v){
+ view=v;$("vGame").classList.toggle("on",v=="game");$("vGames").classList.toggle("on",v=="games");
+ $("gameView").hidden=v!="game";$("gamesView").hidden=v!="games";hh();
+ if(v=="game")showTab(tab);
+}
+$("vGame").onclick=()=>{if(G)setView("game")};
+$("vGames").onclick=()=>setView("games");
+
+// ?core=&game=&tab= shows that game's tabs without it running (for checking the page).
+const PV=new URLSearchParams(location.search);
 function now(){
- fetch("/status/game").then(r=>r.text()).then(t=>{
-  const g=t.trim();
-  $("now").innerHTML=g&&g!="N/A"?'Now playing <b>'+esc(g)+'</b>':'In the MiSTer menu';
+ (PV.get("game")?Promise.resolve({status:"ok",core:PV.get("core")||"",game:PV.get("game"),console:PV.get("core")||""}):J("/sidecart/x/phonegame")).then(j=>{
+  const playing=j.status=="ok";
+  $("now").innerHTML=playing?'Now playing <b>'+esc(j.game)+'</b>':'In the MiSTer menu';
+  $("vGame").disabled=!playing;
+  const key=playing?j.core+"|"+j.game:"";
+  if(key!=(G?G.core+"|"+G.game:"")){
+   G=playing?j:null;RA=null;DOCS={};REG=null;
+   if(G){tab=PV.get("tab")||"overview";setView("game")}else if(view=="game")setView("games");
+  }
  }).catch(()=>{});
 }
-load("recent");now();setInterval(now,20000);
+
+/* ---------------- Game tabs ---------------- */
+const TABS=[["overview","Overview"],["ach","Achievements"],["manual","Manual"],["guide","Guide"],["pad","Controller"],["controls","Save / Load"]];
+function tabs(){$("tabs").innerHTML=TABS.map(([k,l])=>'<button class="tab'+(k==tab?' on':'')+'" data-t="'+k+'">'+l+'</button>').join("")}
+$("tabs").onclick=e=>{const t=e.target.dataset.t;if(t)showTab(t)};
+function showTab(t){
+ tab=t;tabs();if(!G)return;const p=$("pane");
+ if(t=="overview")overview(p);else if(t=="ach")achievements(p);else if(t=="manual"||t=="guide")docs(p,t);
+ else if(t=="pad")pad(p);else controls(p);
+}
+const art=k=>"/sidecart/art?core="+enc(G.core)+"&game="+enc(G.game)+"&kind="+k+"&r="+(REGV||0);
+let RA=null,REG=null,REGV=0;
+
+function overview(p){
+ const kv=[["Year",G.year],["Genre",G.genre],["Players",G.players],["Developer",G.developer],["Publisher",G.publisher]].filter(x=>x[1]);
+ p.innerHTML='<div class="hero"><img class="box" alt="" src="'+art("box")+'" onerror="this.style.visibility=\'hidden\'">'+
+  '<div><h2>'+esc(G.game)+'</h2><div class="sys">'+esc(G.console)+'</div><div class="kv">'+
+  (kv.length?kv.map(([k,v])=>'<div><span>'+k+'</span>'+esc(v)+'</div>').join(""):'<div style="color:var(--dim)">No details for this game yet.</div>')+
+  '</div></div></div>'+
+  '<div class="strip">'+["cart","title","snap","bg"].map(k=>'<img alt="" loading="lazy" src="'+art(k)+'" onerror="this.remove()">').join("")+'</div>'+
+  '<div id="raSum"></div>'+
+  '<div class="sect">PICTURES FOR THIS GAME</div><div class="regions" id="regs"></div>';
+ loadRA().then(()=>{const r=RA,s=$("raSum");if(!s||!r||!r.game_matched)return;
+  const pct=r.total?Math.round(r.unlocked*100/r.total):0;
+  s.innerHTML='<div class="sect">RETROACHIEVEMENTS</div><div style="margin-top:6px">'+r.unlocked+' / '+r.total+' achievements &middot; '+
+   r.points_earned+' / '+r.points_total+' points</div><div class="bar"><i style="width:'+pct+'%"></i></div>'+
+   (r.last_unlock_title?'<div class="note">Last unlocked: '+esc(r.last_unlock_title)+'</div>':'')});
+ regions();
+}
+function loadRA(){return RA?Promise.resolve():J("/status/retroachievements").then(j=>{RA=j}).catch(()=>{})}
+function regions(){
+ J("/sidecart/art?kind=gameregion&game="+enc(G.game)).then(j=>{REG=j;const el=$("regs");if(!el)return;
+  const own=j.own||"default";
+  el.innerHTML=[["default","Use main setting ("+(j.main||"auto").toUpperCase()+")"],["pal","PAL"],["ntsc","NTSC"],["japan","Japan"]]
+   .map(([k,l])=>'<button class="chip'+(own==k?' on':'')+'" data-r="'+k+'">'+l+'</button>').join("");
+  el.onclick=e=>{const r=e.target.dataset.r;if(!r)return;
+   J("/sidecart/art?setgameregion="+r+"&game="+enc(G.game)).then(()=>{REGV++;toast("Pictures: "+(r=="default"?"main setting":r.toUpperCase()));if(tab=="overview")overview($("pane"))})};
+ }).catch(()=>{});
+}
+
+function achievements(p){
+ p.innerHTML='<div class="empty">Loading achievements...</div>';
+ fetch("/sidecart/x/ralist").then(r=>r.text()).then(t=>{
+  const rows=t.trim().split("\n").map(l=>l.split("\t")),h=rows.shift();
+  if(h[0]!="ok"){p.innerHTML='<div class="empty">'+(h[0]=="no_game"?"This game has no RetroAchievements, or it was not recognised.":"RetroAchievements did not answer.")+'</div>';return}
+  const left=rows.filter(r=>r[0]=="l"),done=rows.filter(r=>r[0]=="e");
+  const row=r=>'<div class="ach '+r[0]+'"><img loading="lazy" alt="" src="/sidecart/ra/img?p='+enc(r[3])+'" onerror="this.style.visibility=\'hidden\'">'+
+   '<div class="t"><div class="n">'+esc(r[4])+'</div><div class="d">'+esc(r[5])+'</div></div><div class="p">'+r[1]+' pts<br>'+r[2]+'% have it</div></div>';
+  p.innerHTML='<div style="margin:4px 0 8px">'+h[2]+' of '+h[1]+' unlocked</div>'+
+   '<div class="sect">STILL TO EARN ('+left.length+') &middot; EASIEST FIRST</div>'+(left.map(row).join("")||'<div class="note">All done!</div>')+
+   '<div class="sect" style="margin-top:22px">UNLOCKED ('+done.length+')</div>'+(done.map(row).join("")||'<div class="note">None yet.</div>');
+ }).catch(()=>p.innerHTML='<div class="empty">The MiSTer did not answer.</div>');
+}
+
+let DOCS={};
+function docQ(kind,d){return "core="+enc(G.core)+"&game="+enc(G.game)+"&kind="+kind+"&d="+d}
+function docs(p,kind,d,ia){
+ d=d||0;p.innerHTML='<div class="empty">'+(ia?"Searching the Internet Archive...":"Looking for the "+kind+"...")+'</div>';
+ J("/sidecart/manual/info?"+docQ(kind,d)+(ia?"&ia=1":"")).then(j=>{
+  if(tab!=kind)return;
+  if(j.status!="ok"){
+   const msg=j.status=="not_found"||j.status=="unsupported_system"?(ia?"The Internet Archive has nothing for this game either.":"No "+kind+" found for this game."):
+    j.status=="download_failed"?"It could not be downloaded just now.":"This "+kind+" could not be read.";
+   p.innerHTML='<div class="empty">'+msg+'</div>'+(kind=="manual"&&!ia&&j.status!="download_failed"?'<button class="big go" id="iaB">Search the Internet Archive</button>':'');
+   if($("iaB"))$("iaB").onclick=()=>docs(p,kind,0,true);
+   return;
+  }
+  let h='';
+  if(j.docs>1){h+='<div class="docs">';for(let i=0;i<Math.min(8,j.docs);i++)h+='<button class="chip'+(i==j.d?' on':'')+'" data-d="'+i+'">'+esc(j["d"+i+"_kind"]||("Copy "+(i+1)))+'</button>';h+='</div>'}
+  h+='<div class="note" style="margin:0 0 10px">'+esc(j.title||"")+(j.source?" (Internet Archive)":"")+' &middot; '+j.pages+' pages &middot; tap a page to zoom, pinch to zoom in and out</div>';
+  for(let i=0;i<j.pages;i++)h+='<img class="page" loading="lazy" alt="Page '+(i+1)+'" data-p="'+i+'" src="/sidecart/manual/page?'+docQ(kind,j.d)+'&p='+i+'">';
+  p.innerHTML=h;
+  p.onclick=e=>{const b=e.target.dataset;if(b.d!=null&&e.target.classList.contains("chip"))docs(p,kind,+b.d);
+   else if(b.p!=null)zoom("/sidecart/manual/page?"+docQ(kind,j.d)+"&p="+b.p,e.target.src,+b.p+1,j.pages)};
+ }).catch(()=>p.innerHTML='<div class="empty">The MiSTer did not answer.</div>');
+}
+function zoom(big,small,n,of){
+ const z=$("zoom"),im=$("zimg");im.style.width="100%";im.src=small;z.style.display="block";z.scrollTop=0;
+ $("zl").textContent="Page "+n+" of "+of+" \u00b7 loading sharper page...";
+ const hi=new Image();hi.onload=()=>{if(z.style.display=="block"){im.src=hi.src;$("zl").textContent="Page "+n+" of "+of+" \u00b7 pinch or double-tap to zoom"}};
+ hi.onerror=()=>$("zl").textContent="Page "+n+" of "+of;hi.src=big+"&z=1";
+}
+$("zx").onclick=()=>{$("zoom").style.display="none";$("zimg").src=""};
+$("zimg").ondblclick=e=>{const im=e.target;im.style.width=im.style.width=="200%"?"100%":"200%"};
+// Pinch-zoom inside the page view (works where the browser's own zoom is off).
+(()=>{const z=$("zoom"),im=$("zimg");let d0=0,w0=100;
+ const dist=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
+ z.addEventListener("touchstart",e=>{if(e.touches.length==2){d0=dist(e.touches);w0=parseFloat(im.style.width)||100}},{passive:true});
+ z.addEventListener("touchmove",e=>{if(e.touches.length==2&&d0){e.preventDefault();im.style.width=Math.max(100,Math.min(400,w0*dist(e.touches)/d0))+"%"}},{passive:false});
+ z.addEventListener("touchend",()=>{d0=0});})();
+
+let PADS=null;
+function regionCode(){
+ const own=REG&&REG.own,main=REG&&REG.main||"auto";
+ const m={pal:"eu",ntsc:"us",japan:"jp"};
+ if(own&&m[own])return m[own];if(m[main])return m[main];
+ const g=G.game;if(/\((Europe|UK|Germany|France|Australia)/.test(g))return"eu";if(/\(USA/.test(g))return"us";if(/\(Japan/.test(g))return"jp";return"eu";
+}
+function pad(p){
+ p.innerHTML='<div class="empty">Loading...</div>';
+ Promise.all([PADS?0:J("/sidecart/x/padsjson").then(j=>PADS=j),REG?0:J("/sidecart/art?kind=gameregion&game="+enc(G.game)).then(j=>REG=j).catch(()=>{})]).then(()=>{
+  const L=(PADS.layouts||[]).find(l=>l.systems.some(s=>s.toLowerCase()==G.core.toLowerCase()));
+  if(!L){p.innerHTML='<div class="empty">No controller picture for this system yet.</div>';return}
+  let pk=L.photo;const rg=PADS.regional[pk];if(rg&&rg[regionCode()])pk=rg[regionCode()];
+  const ph=PADS.photos[pk];
+  let h='<div class="sect">'+esc(ph&&ph.title||L.name)+'</div>';
+  if(ph){
+   let x0=0,y0=-16,x1=ph.w,y1=ph.h+16;
+   ph.marks.forEach(m=>{x0=Math.min(x0,m[3]-50);x1=Math.max(x1,m[3]+50);y0=Math.min(y0,m[4]-18);y1=Math.max(y1,m[4]+18)});
+   h+='<div class="pad"><svg viewBox="'+x0+' '+y0+' '+(x1-x0)+' '+(y1-y0)+'" xmlns="http://www.w3.org/2000/svg">'+
+    '<image href="/sidecart/x/padphoto?id='+ph.id+'" x="0" y="0" width="'+ph.w+'" height="'+ph.h+'"/>'+
+    ph.marks.map(m=>'<line x1="'+m[1]+'" y1="'+m[2]+'" x2="'+m[3]+'" y2="'+m[4]+'" stroke="#FFD400" stroke-width="3"/><circle cx="'+m[1]+'" cy="'+m[2]+'" r="7" fill="#FFD400" stroke="#000" stroke-width="1.5"/>').join("")+
+    ph.marks.map(m=>{const w=m[0].length*13+20;return '<rect x="'+(m[3]-w/2)+'" y="'+(m[4]-15)+'" width="'+w+'" height="30" rx="5" fill="#FFD400"/><text x="'+m[3]+'" y="'+(m[4]+7)+'" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="700" font-size="20" fill="#000">'+esc(m[0])+'</text>'}).join("")+
+    '</svg></div><div class="credit">Photo: '+esc(ph.author)+', Wikimedia Commons &middot; '+(ph.ccBySa?"CC BY-SA 3.0, background removed":"Public domain")+'</div>';
+  }
+  if(L.note)h+='<div class="note">'+esc(L.note)+'</div>';
+  h+='<div class="note"><b style="color:var(--gold)">To remap on the MiSTer:</b> open the menu in the game (F12, or your pad\u2019s menu button), then System &gt; Define joystick buttons.</div>';
+  p.innerHTML=h;
+ }).catch(()=>p.innerHTML='<div class="empty">The MiSTer did not answer.</div>');
+}
+
+const STATE_CORES=["snes","supernintendo","superfamicom","satellaview","famicom","gameboy","gba","gbc","megadrive","genesis","mastersystem","gamegear","tgfx16","turbografx","pcengine","supergrafx","playstation","psx","nintendo64","n64","32x","megacd","segacd","saturn","atari7800","colecovision","sg1000"];
+const coreKey=()=>G.core.toLowerCase().replace(/[^a-z0-9]/g,"");
+const hasStates=()=>{const c=coreKey();return ["nes","sms","gg"].includes(c)||STATE_CORES.some(k=>c.includes(k))};
+const hasFf=()=>{const c=coreKey();return c.includes("gameboy")||c=="gbc"||c=="gba"};
+let FF=false;
+function controls(p){
+ const st=hasStates();
+ let h='<div class="grid2"><button class="btn" data-k="menu">Open in-game menu</button><button class="btn" data-q="menu">Exit to MiSTer menu</button></div>';
+ if(hasFf())h+='<div class="grid2"><button class="btn'+(FF?' on':'')+'" data-k="ff">Fast forward: '+(FF?'ON':'off')+'</button><button class="btn" data-k="rewind">Rewind (3 s)</button></div>';
+ if(st){h+='<div class="sect">SAVE STATES</div><div class="slots">';
+  for(let s=1;s<=4;s++)h+='<div class="slot" id="sl'+s+'"><img alt="" id="si'+s+'"><div class="lbl" id="sn'+s+'">Slot '+s+'</div><div class="row"><button class="sv" data-s="'+s+'">SAVE '+s+'</button><button class="ld" data-l="'+s+'">LOAD '+s+'</button></div></div>';
+  h+='</div><div class="note">LOAD asks for a second tap, so a stray tap never throws away your progress.</div>'}
+ else h+='<div class="note">This core has no save states.</div>';
+ h+='<div class="grid2"><button class="btn" data-q="restart">Restart game</button><button class="btn" data-q="update_all">Run Update All</button></div>';
+ p.innerHTML=h;
+ if(st)J("/sidecart/x/states").then(j=>{for(let s=1;s<=4;s++){const im=$("si"+s);if(!im)continue;
+  if(j["s"+s+"_pic"])im.src="/sidecart/x/statepic?slot="+s+"&t="+Date.now();else im.style.visibility="hidden";
+  const m=j["s"+s+"_mins"],n=j["s"+s+"_note"];
+  $("sn"+s).textContent=j["s"+s]?(n?n+" \u00b7 ":"")+(m<1?"just now":m<60?m+" min ago":m<1440?Math.round(m/60)+" h ago":Math.round(m/1440)+" days ago"):"Slot "+s+" \u00b7 empty"}}).catch(()=>{});
+ p.onclick=e=>{const b=e.target.closest("button");if(!b)return;const d=b.dataset;
+  if(d.k){J("/sidecart/x/keys?a="+d.k).then(j=>{if(j.status!="ok"){toast("Could not do that ("+j.status+")");return}
+    if(d.k=="ff"){FF=!!j.ff;controls(p)}toast(d.k=="menu"?"Menu opened on the TV":d.k=="ff"?"Fast forward "+(FF?"on":"off"):"Rewinding")}).catch(()=>toast("The MiSTer did not answer"))}
+  else if(d.q){const ask={menu:"Leave the game and go back to the MiSTer menu?",restart:"Restart this game? Unsaved progress is lost.",update_all:"Leave the game and run Update All on the TV?"}[d.q];
+   if(ask&&!confirm(ask))return;J("/sidecart/x/quick?a="+d.q).then(j=>toast(j.status=="ok"?"Done - the MiSTer is on it":"Could not do that ("+j.status+")")).catch(()=>toast("The MiSTer did not answer"))}
+  else if(d.s){b.disabled=true;J("/sidecart/x/keys?a=save&slot="+d.s).then(j=>{toast(j.status=="ok"?"Saved to slot "+d.s:"Could not save ("+j.status+")");setTimeout(()=>{if(tab=="controls")controls(p)},4000)}).finally(()=>b.disabled=false)}
+  else if(d.l){if(!b.classList.contains("arm")){b.classList.add("arm");b.textContent="SURE?";setTimeout(()=>{b.classList.remove("arm");b.textContent="LOAD "+d.l},3000);return}
+   b.classList.remove("arm");b.textContent="LOAD "+d.l;J("/sidecart/x/keys?a=load&slot="+d.l).then(j=>toast(j.status=="ok"?"Loaded slot "+d.l:"Could not load ("+j.status+")"))}
+ };
+}
+
+load("recent");now();setInterval(now,10000);hh();addEventListener("resize",hh);
 </script>
 </body></html>

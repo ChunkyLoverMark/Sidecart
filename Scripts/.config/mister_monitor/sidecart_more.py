@@ -625,3 +625,33 @@ def problem_report(tablet_ip="", note="", stamp=None):
     except OSError:
         pass
     return {"status": "ok", "report": stamp, "files": len(saved)}
+
+
+# ---------------------------------------------------------------------------
+# Phone page: the running game's details in one call (the game tabs).
+# ---------------------------------------------------------------------------
+
+def phone_game(game_path, game, core):
+    """Name, system and Zaparoo's details for the running game. Flat JSON."""
+    out = {"status": "no_game" if not (game or game_path) else "ok", "game": _ascii(game, 90),
+           "core": _ascii(core, 60), "console": "", "year": "", "genre": "", "players": "",
+           "developer": "", "publisher": ""}
+    if out["status"] != "ok":
+        return out
+    sid = next((k for k, v in sh.SYSTEMS.items() if v[0].lower() == (core or "").lower() or k.lower() == (core or "").lower()), "")
+    out["console"] = sh.SYSTEMS[sid][1] if sid else _ascii(core, 40)
+
+    def look():
+        res = sh._rpc("media.search", {"query": game, "systems": [sid] if sid else list(sh.SYSTEMS), "maxResults": 20})
+        hits = res.get("results") or []
+        hit = next((r for r in hits if game_path and r.get("path") == game_path), None) or \
+              next((r for r in hits if (r.get("name") or "").lower() == (game or "").lower()), hits[0] if hits else None)
+        return sh._entry(hit["path"], hit.get("name"), hit["system"]["id"], hit) if hit else {}
+
+    try:
+        e = _cached("phone|%s|%s" % (game_path, game), 3600, look) or {}
+    except Exception:
+        e = {}
+    for k in ("year", "genre", "players", "developer", "publisher"):
+        out[k] = _ascii(e.get(k, ""), 40)
+    return out

@@ -1,5 +1,5 @@
 {
-  "version": "1.5.4",
+  "version": "1.5.5",
   "boards": {
     "guition10inch_v3": {
       "file": "guition10inch_v3.bin",
@@ -7,5 +7,5 @@
       "md5": "8f26cd4d30566fb298182fda55486eee"
     }
   },
-  "notes": "1.5.4: search lists its results after Enter (BACKSPACE key); SNES controller photo follows your region (PAL / US / Super Famicom), Famicom pad for Japan; save states and fast forward recognise the running core; manual zoom pre-fetches Archive pages; mine cart lamp on the front"
+  "notes": "1.5.5: phone companion page gets the game tabs - overview, achievements, manual and guide (tap to zoom, pinch), controller photo, save / load states"
 }
