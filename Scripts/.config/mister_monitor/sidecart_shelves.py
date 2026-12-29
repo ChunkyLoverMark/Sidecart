@@ -139,8 +139,27 @@ def _tags(item):
     return out
 
 
+# Adult games (strip mahjong, strip fighters and the like) are kept out of the
+# shelves the tablet shows by itself - the carousel and attract mode. Zaparoo's
+# game database marks them with the keyword "strip"; names catch the rest.
+# A search or a system's list still shows everything you ask for.
+_ADULT_NAME = re.compile(r"\b(hentai|erotic|porno?|nude|nudity|strip[ -]?(poker|mahjong|mah-jong|quiz|fighter|"
+                         r"girls?|show|club|tease|game)|mahjong.{0,20}strip)\b", re.I)
+
+
+def _is_adult(name, item=None):
+    if item is not None:
+        for t in item.get("tags") or []:
+            v = str(t.get("tag") or "").lower()
+            if v == "keyword:strip" or any(w in v for w in ("adult", "erotic", "hentai", "nudity")):
+                return True
+    return bool(_ADULT_NAME.search(name or ""))
+
+
 def _entry(path, name, system, item=None):
     e = {"path": path, "name": name or os.path.splitext(os.path.basename(path))[0], "system": system}
+    if _is_adult(e["name"], item):
+        e["adult"] = 1
     if item is not None:
         tg = _tags(item)
         e["year"] = (tg.get("year") or [""])[0]
@@ -433,6 +452,8 @@ def _shelf(shelf, fresh=False):
         if hit and not fresh and now - hit[0] < ttl:
             return hit[1]
     items = _safe(lambda: _build(shelf), [])
+    if shelf != "search":
+        items = [e for e in items if not e.get("adult")]
     with _lock:
         _cache[shelf] = (now, items)
     return items
