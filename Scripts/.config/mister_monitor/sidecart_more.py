@@ -535,6 +535,7 @@ def start_background():
         return
     _bg = True
     threading.Thread(target=_reindex_loop, daemon=True, name="sidecart-reindex").start()
+    threading.Thread(target=_favs_loop, daemon=True, name="sidecart-favs").start()
 
 
 def health_extra():
@@ -655,3 +656,81 @@ def phone_game(game_path, game, core):
     for k in ("year", "genre", "players", "developer", "publisher"):
         out[k] = _ascii(e.get(k, ""), 40)
     return out
+
+
+# ---------------------------------------------------------------------------
+# Favourites kept ready: their pictures (converted from the NAS), details and
+# manual / guide pages are fetched ahead on the MiSTer, so opening one of them
+# on the tablet or the phone is quick. The tablet then copies them to its own
+# card (sidecart_favs list). Runs in the background, gently, every few hours
+# and soon after a game is starred.
+# ---------------------------------------------------------------------------
+
+_fav_kick = threading.Event()
+
+
+def favourites():
+    """[(system name as the tablet knows it, game name, path)] for every favourite."""
+    out = []
+    for f in sh._load_favs():
+        p = f.get("path") or ""
+        sid = f.get("system") or ""
+        core = sh.SYSTEMS.get(sid, (sid,))[0]
+        game = os.path.splitext(os.path.basename(p))[0] or f.get("name") or ""
+        if core and game:
+            out.append((core, game, p))
+    return out
+
+
+def favs_list():
+    """Flat JSON for the tablet: n, f<i>_core, f<i>_game."""
+    favs = favourites()[:60]
+    out = {"status": "ok", "n": len(favs)}
+    for i, (core, game, _) in enumerate(favs):
+        out["f%d_core" % i] = core
+        out["f%d_game" % i] = game
+    return out
+
+
+def warm_favourites_soon():
+    _fav_kick.set()
+
+
+def _warm_one(core, game):
+    try:
+        import sidecart_art as art
+        for kind in ("box", "cart", "bg", "snap", "title"):
+            try:
+                art.get_art(core, game, kind)
+            except Exception:
+                pass
+            time.sleep(0.2)
+    except ImportError:
+        pass
+    try:
+        import sidecart_manual as man
+    except ImportError:
+        return
+    for kind in ("manual", "guide"):
+        try:
+            info = man.get_manual_info(core, game, kind, 0)
+        except Exception:
+            continue
+        if info.get("status") != "ok" or info.get("source") != "archive.org":
+            continue                                  # PDFs on the card are quick already
+        for p in range(min(int(info.get("pages") or 0), 200)):
+            try:
+                man.get_manual_page(core, game, kind, 0, p)
+            except Exception:
+                pass
+            time.sleep(0.3)
+
+
+def _favs_loop():
+    time.sleep(240)                                   # let start-up settle first
+    while True:
+        for core, game, _ in favourites():
+            _warm_one(core, game)
+        _fav_kick.wait(6 * 3600)
+        _fav_kick.clear()
+        time.sleep(20)                                # a starred game: give the tablet a head start

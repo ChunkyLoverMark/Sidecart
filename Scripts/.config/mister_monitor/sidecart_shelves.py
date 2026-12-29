@@ -254,6 +254,12 @@ def toggle_favourite(path, name="", system=""):
             kept.insert(0, {"path": path, "name": name, "system": system, "added": int(time.time())})
         _save_favs(kept)
         _cache.pop("favs", None)
+    if now:
+        try:
+            import sidecart_more
+            sidecart_more.warm_favourites_soon()
+        except Exception:
+            pass
     return now
 
 
