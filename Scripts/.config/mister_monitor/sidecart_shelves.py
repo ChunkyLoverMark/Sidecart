@@ -645,6 +645,10 @@ def search(query, systems=None):
         _cache["search"] = (time.time(), items)
     SHELF_TITLES["search"] = ('SEARCH: %s' % q[:20].replace('"', '')).upper()
     out["count"] = len(items)
+    # Names for the tablet's results list (tap one to open its card).
+    for k, e in enumerate(items[:60]):
+        out["r%d_name" % k] = (e.get("name") or "")[:70]
+        out["r%d_sys" % k] = SYSTEMS.get(e.get("system"), ("", e.get("system") or ""))[1][:28]
     return out
 
 

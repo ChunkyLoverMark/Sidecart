@@ -20,3 +20,6 @@ Public domain:
 CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/):
   md.jpg     Sega six-button pad (Model 2), Sega-Genesis-Mk2-6button.jpg
              This cut-out version is shared under the same licence.
+snes_pal.jpg  - "Snes control.jpg" by PJ, Wikimedia Commons, CC BY-SA 3.0. Background removed and resized.
+snes_us.jpg   - "Nintendo-Super-NES-Controller.jpg" by Evan-Amos, Wikimedia Commons, public domain.
+nes_jp.jpg    - "Nintendo-Famicom-Controller-I-FL.jpg" by Evan-Amos, Wikimedia Commons, public domain.

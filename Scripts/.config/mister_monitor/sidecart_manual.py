@@ -865,6 +865,12 @@ def _ia_read_ahead(ident, p):
 
     def run():
         try:
+            # The big (zoom) version of the page being read first, so a tap or
+            # pinch to zoom is instant, then the next few pages.
+            try:
+                _ia_page(ident, p, ahead=False, zoom=True)
+            except Exception:
+                pass
             for q in range(p + 1, min(p + 7, n) if n else p + 7):
                 try:
                     _ia_page(ident, q, ahead=False)
