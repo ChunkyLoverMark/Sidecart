@@ -739,7 +739,6 @@ def health(art_status=None, ra_creds=None, version=""):
         out["ra_login"] = 1 if (ra_creds and ra_creds()[0]) else 0
     except Exception:
         out["ra_login"] = 0
-    out["cheats"] = 1 if os.path.isdir("/media/fat/cheats") else 0
     out["manuals"] = 1 if os.path.isdir("/media/fat/docs") else 0
     try:
         st = os.statvfs("/media/fat")

@@ -40,7 +40,7 @@ from urllib.parse import urlparse
 # /status/version. Bump on every release, together with FIRMWARE_VERSION in
 # the sketches.
 # =============================================================================
-SERVER_VERSION = "1.5.9"   # Sidecart's own numbering (based on MiSTer Monitor 2.12.0)
+SERVER_VERSION = "1.6.0"   # Sidecart's own numbering (based on MiSTer Monitor 2.12.0)
 
 # RetroAchievements resolver (optional sibling module): if it is missing the
 # server still starts and the route reports the error.
@@ -715,11 +715,6 @@ def _sidecart_prefetch(system, game, game_path):
     if _SIDECART_MANUAL:
         jobs.append(lambda: get_manual_info(system, game, 'manual', 0))
         jobs.append(lambda: get_manual_info(system, game, 'guide', 0))
-    try:
-        from sidecart_cheats import get_cheats
-        jobs.append(lambda: get_cheats(game_path))
-    except Exception:
-        pass
     t0 = time.time()
     for j in jobs:
         try:
@@ -2978,15 +2973,6 @@ class MiSTerStatusHandler(BaseHTTPRequestHandler):
                 self.send_header('Content-Length', str(len(data)))
                 self.end_headers()
                 self.wfile.write(data)
-        elif path == '/sidecart/cheats':
-            # The running game's cheat codes from /media/fat/cheats (names only).
-            with _state_lock:
-                gp = _state.get('game_path', '')
-            try:
-                from sidecart_cheats import get_cheats
-                self.send_json_response(get_cheats(gp))
-            except Exception as e:
-                self.send_json_response({'status': 'error', 'error': str(e)[:80]})
         elif path in ('/sidecart/remote', '/remote'):
             # Phone remote: a page to search and start games from the sofa.
             try:
