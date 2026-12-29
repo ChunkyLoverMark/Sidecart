@@ -179,13 +179,14 @@ function now(){
 }
 
 /* ---------------- Game tabs ---------------- */
-const TABS=[["overview","Overview"],["ach","Achievements"],["manual","Manual"],["guide","Guide"],["pad","Controller"],["controls","Save / Load"]];
+const TABS=[["overview","Overview"],["ach","Achievements"],["manual","Manual"],["guide","Guide"],["pad","Controller"],["controls","Save / Load"],["cheats","Cheats"],["video","Video"],["scores","Scores"],["photos","Photos"],["quick","Quick"]];
 function tabs(){$("tabs").innerHTML=TABS.map(([k,l])=>'<button class="tab'+(k==tab?' on':'')+'" data-t="'+k+'">'+l+'</button>').join("")}
 $("tabs").onclick=e=>{const t=e.target.dataset.t;if(t)showTab(t)};
 function showTab(t){
  tab=t;tabs();if(!G)return;const p=$("pane");
  if(t=="overview")overview(p);else if(t=="ach")achievements(p);else if(t=="manual"||t=="guide")docs(p,t);
- else if(t=="pad")pad(p);else controls(p);
+ else if(t=="pad")pad(p);else if(t=="controls")controls(p);else if(t=="cheats")cheats(p);else if(t=="video")video(p);
+ else if(t=="scores")scores(p);else if(t=="photos")photos(p);else quick(p);
 }
 const art=k=>"/sidecart/art?core="+enc(G.core)+"&game="+enc(G.game)+"&kind="+k+"&r="+(REGV||0);
 let RA=null,REG=null,REGV=0;
@@ -326,6 +327,65 @@ function controls(p){
   else if(d.l){if(!b.classList.contains("arm")){b.classList.add("arm");b.textContent="SURE?";setTimeout(()=>{b.classList.remove("arm");b.textContent="LOAD "+d.l},3000);return}
    b.classList.remove("arm");b.textContent="LOAD "+d.l;J("/sidecart/x/keys?a=load&slot="+d.l).then(j=>toast(j.status=="ok"?"Loaded slot "+d.l:"Could not load ("+j.status+")"))}
  };
+}
+
+function cheats(p){
+ if(PV.get("game")){p.innerHTML='<div class="empty">Start the game to see its cheat codes.</div>';return}
+ p.innerHTML='<div class="empty">Loading cheats...</div>';
+ J("/sidecart/cheats").then(j=>{
+  if(j.status!="ok"){p.innerHTML='<div class="sect">NO CHEAT CODES FOR THIS GAME</div><div class="note">Update All can download cheats for most systems: turn on Cheats in its settings.</div>';return}
+  let h='<div class="sect">CHEAT CODES ('+j.total+')</div><div class="note">To use one: open the in-game menu (button below), choose Cheats, and tick it.</div>'+
+   '<button class="big" id="chM">Open in-game menu on the TV</button><div style="margin-top:12px">';
+  for(let i=0;i<j.count;i++)h+='<div class="ach"><div class="t"><div class="n">'+esc(j["c"+i])+'</div></div></div>';
+  if(j.total>j.count)h+='<div class="note">...and '+(j.total-j.count)+' more in the MiSTer menu.</div>';
+  p.innerHTML=h+'</div>';
+  $("chM").onclick=()=>J("/sidecart/x/keys?a=menu").then(r=>toast(r.status=="ok"?"Menu opened on the TV":"Could not do that"));
+ }).catch(()=>p.innerHTML='<div class="empty">The MiSTer did not answer.</div>');
+}
+function cleanTitle(g){return g.replace(/[\(\[][^\)\]]*[\)\]]/g,"").replace(/\s+/g," ").trim()}
+function video(p){
+ const t=cleanTitle(G.game),sys=(G.console||G.core).split("/")[0];
+ const u="https://www.youtube.com/results?search_query="+enc(t+" "+sys+" gameplay");
+ p.innerHTML='<div class="sect">WATCH IT BEING PLAYED</div><div class="note">Gameplay videos of '+esc(t)+' on YouTube: handy for a level you\u2019re stuck on, or a full playthrough.</div>'+
+  '<a class="big go" style="text-align:center;text-decoration:none" href="'+u+'" target="_blank" rel="noopener">Open YouTube</a>'+
+  '<img alt="" style="width:100%;border-radius:8px;margin-top:14px" src="'+art("snap")+'" onerror="this.src=\''+art("title")+'\';this.onerror=()=>this.remove()">';
+}
+function scores(p){
+ p.innerHTML='<div class="empty">Loading leaderboards...</div>';
+ J("/sidecart/x/leaderboards").then(j=>{
+  if(j.status!="ok"||!j.count){p.innerHTML='<div class="sect">NO LEADERBOARDS</div><div class="note">'+(j.status=="no_game"?"Start a game with a RetroAchievements set to see its leaderboards.":"This game has no RetroAchievements leaderboards.")+'</div>';return}
+  let h='<div class="sect">LEADERBOARDS ('+j.total+')</div><div class="note">Best score on RetroAchievements, and yours where you have one.</div>';
+  for(let i=0;i<j.count;i++){const k="l"+i+"_";
+   h+='<div class="ach"><div class="t"><div class="n">'+esc(j[k+"title"])+'</div><div class="d">'+esc(j[k+"desc"])+'</div>'+
+    '<div class="d" style="color:var(--gold);margin-top:4px">TOP '+esc(j[k+"score"])+' &middot; '+esc(j[k+"top"])+'</div>'+
+    (j[k+"mine"]?'<div class="d" style="color:var(--green)">YOU '+esc(j[k+"mine"])+' &middot; #'+esc(j[k+"rank"])+'</div>':'')+'</div></div>'}
+  p.innerHTML=h;
+ }).catch(()=>p.innerHTML='<div class="empty">The MiSTer did not answer.</div>');
+}
+function photos(p){
+ p.innerHTML='<div class="empty">Loading screenshots...</div>';
+ J("/sidecart/x/gallery").then(j=>{
+  if(!(j.count>0)){p.innerHTML='<div class="sect">NO SCREENSHOTS OF THIS GAME YET</div><div class="note">Take one on the MiSTer with its screenshot key (set under Define joystick/keyboard buttons in the MiSTer menu). They\u2019re saved to /media/fat/screenshots, and the ones of the game you\u2019re playing show up here.</div>';return}
+  let h='<div class="sect">SCREENSHOTS ('+j.count+')</div><div class="note">Tap one to see it full screen.</div>';
+  for(let i=0;i<j.count;i++)h+='<img class="page" loading="lazy" style="min-height:0" alt="" data-g="'+i+'" src="/sidecart/x/gallery/img?i='+i+'"><div class="note" style="margin:-6px 0 12px">'+esc(j["d"+i]||"")+'</div>';
+  p.innerHTML=h;
+  p.onclick=e=>{const g=e.target.dataset.g;if(g!=null){const z=$("zoom");$("zimg").style.width="100%";$("zimg").src=e.target.src;$("zl").textContent=(+g+1)+" of "+j.count;z.style.display="block"}};
+ }).catch(()=>p.innerHTML='<div class="empty">The MiSTer did not answer.</div>');
+}
+function quick(p){
+ const Q=[["menu","Back to MiSTer menu"],["restart","Restart this game"],["random","Play something random"],["update_all","Run Update All"]];
+ let h=Q.map(([a,l])=>'<button class="big" data-qa="'+a+'">'+l+'</button>').join("")+
+  '<div class="note">Each one needs a second tap, since two of them end the game.</div>'+
+  '<button class="big" id="rep" style="border-color:var(--gold)">Report a problem</button><div class="note">Saves the MiSTer\u2019s logs, so a fault can be looked at later.</div>';
+ if(G.tablet)h+='<a class="big" style="text-align:center;text-decoration:none" href="http://'+esc(G.tablet)+':8080/sidecart/settings" target="_blank" rel="noopener">Tablet settings</a>';
+ p.innerHTML=h;
+ p.onclick=e=>{const b=e.target.closest("button");if(!b)return;
+  if(b.id=="rep"){J("/sidecart/x/report?tablet="+enc(G.tablet||"")+"&note="+enc("From the phone: "+G.game)).then(j=>toast(j.status=="ok"?"Problem report "+(j.report||"")+" saved on the MiSTer":"The MiSTer did not answer"));return}
+  const a=b.dataset.qa;if(!a)return;
+  if(!b.classList.contains("arm")){p.querySelectorAll("[data-qa]").forEach(x=>{x.classList.remove("arm");x.textContent=Q.find(q=>q[0]==x.dataset.qa)[1];x.style.background=""});
+   b.classList.add("arm");b.textContent="Tap again to confirm";b.style.background="#5a1010";setTimeout(()=>{if(b.classList.contains("arm")){b.classList.remove("arm");b.textContent=Q.find(q=>q[0]==a)[1];b.style.background=""}},4000);return}
+  b.classList.remove("arm");b.textContent=Q.find(q=>q[0]==a)[1];b.style.background="";
+  J("/sidecart/x/quick?a="+a).then(j=>{toast(j.status=="ok"?(a=="update_all"?"Update All is running on the TV":"Done - the MiSTer is on it"):"Could not do that ("+j.status+")");setTimeout(now,6000)}).catch(()=>toast("The MiSTer did not answer"))};
 }
 
 load("recent");now();setInterval(now,10000);hh();addEventListener("resize",hh);
