@@ -1,5 +1,5 @@
 {
-  "version": "1.5.7",
+  "version": "1.5.8",
   "boards": {
     "guition10inch_v3": {
       "file": "guition10inch_v3.bin",
@@ -7,5 +7,5 @@
       "md5": "8f26cd4d30566fb298182fda55486eee"
     }
   },
-  "notes": "1.5.7: phone companion page gets the carousel (same shelves and cards as the tablet, tap Play to start) and attract mode (random games, slow zoom out)"
+  "notes": "1.5.8: the mine cart's lamp is now a headlamp on the front, shining a beam along the track"
 }
