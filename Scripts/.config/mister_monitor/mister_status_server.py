@@ -40,7 +40,7 @@ from urllib.parse import urlparse
 # /status/version. Bump on every release, together with FIRMWARE_VERSION in
 # the sketches.
 # =============================================================================
-SERVER_VERSION = "1.6.0"   # Sidecart's own numbering (based on MiSTer Monitor 2.12.0)
+SERVER_VERSION = "1.6.1"   # Sidecart's own numbering (based on MiSTer Monitor 2.12.0)
 
 # RetroAchievements resolver (optional sibling module): if it is missing the
 # server still starts and the route reports the error.
@@ -3228,15 +3228,24 @@ class MiSTerStatusHandler(BaseHTTPRequestHandler):
             else:
                 # /sidecart/backup?run=1 — copy the tablet's config.ini (fetched
                 # from the tablet that asked) plus Sidecart's own files to the NAS.
-                try:
-                    import urllib.request as _ur
-                    ip = _sc_tablet_ip or self.client_address[0]
-                    data = _ur.urlopen(f"http://{ip}:8080/files/download?path=/config.ini", timeout=8).read()
-                    if data and b'\n[' in data:
-                        _sc_shelves.save_tablet_config(data)
-                except Exception as e:
-                    print(f"ℹ️ Tablet config not fetched: {e}")
-                self.send_json_response(_sc_shelves.backup_now())
+                # Answered at once and done in the background: the tablet
+                # asking is the one whose settings are fetched, and it can
+                # only send them once it is not waiting on this reply.
+                ip = _sc_tablet_ip or self.client_address[0]
+
+                def _sc_backup_job(ip=ip):
+                    time.sleep(2)
+                    try:
+                        import urllib.request as _ur
+                        data = _ur.urlopen(f"http://{ip}:8080/files/download?path=/config.ini", timeout=15).read()
+                        if data and b'\n[' in data:
+                            _sc_shelves.save_tablet_config(data)
+                    except Exception as e:
+                        print(f"ℹ️ Tablet config not fetched: {e}")
+                    r = _sc_shelves.backup_now()
+                    print(f"💾 Backup: {r.get('status')} {r.get('folder', r.get('error', ''))}")
+                threading.Thread(target=_sc_backup_job, daemon=True).start()
+                self.send_json_response({'status': 'started'})
         elif path == '/sidecart/playstats':
             # The running game: session and total play time, save states.
             with _state_lock:

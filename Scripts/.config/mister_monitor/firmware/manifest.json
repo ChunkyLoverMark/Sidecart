@@ -1,5 +1,5 @@
 {
-  "version": "1.6.0",
+  "version": "1.6.1",
   "boards": {
     "guition10inch_v3": {
       "file": "guition10inch_v3.bin",
@@ -7,5 +7,5 @@
       "md5": "8f26cd4d30566fb298182fda55486eee"
     }
   },
-  "notes": "1.6.0: the cheat list code is removed from the MiSTer (cheats still work from the MiSTer's own menu)"
+  "notes": "1.6.1: snappier tablet - carousel cards draw in about half a second (badges from memory, next card prepared on the MiSTer), memory-card tidy stops the moment you touch, backup no longer freezes the screen, wake-from-standby tap answered first"
 }

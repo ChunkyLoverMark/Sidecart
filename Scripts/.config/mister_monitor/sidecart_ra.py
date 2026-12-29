@@ -130,6 +130,50 @@ def _get_earned(gid, user, key):
     return earned, locked
 
 
+_picks = {}   # gid -> (earned rows, still-to-earn rows) chosen ahead, badges already fetched
+
+
+def _pick(earned, locked):
+    """Up to four rows: the two most recent earned, then still-to-earn picked
+    at random, so the card suggests something new on every visit."""
+    import random
+    earned = earned[:2] if locked else earned[:4]
+    return earned, random.sample(locked, min(len(locked), 4 - len(earned)))
+
+
+def _take_pick(gid, earned, locked):
+    with _lock:
+        p = _picks.pop(gid, None)
+    return p if p else _pick(earned, locked)
+
+
+def _warm_neighbours(games, i, user, key):
+    """Get the next and previous cards ready in the background: their
+    achievements, the rows they will show, and those rows' badge pictures,
+    so the carousel's next card (or a step back) draws at once."""
+    want = [games[(i + 1) % len(games)], games[(i - 1) % len(games)]]
+    with _lock:
+        want = [g for g in want if g["total"] and g["gid"] not in _picks]
+    if not want:
+        return
+
+    def run():
+        for g in want:
+            try:
+                earned, locked = _get_earned(g["gid"], user, key)
+                p = _pick(earned, locked)
+                for row in p[0]:
+                    get_ra_image(row[2])
+                for row in p[1]:
+                    get_ra_image(row[3])
+                get_ra_image(g["boxart"])
+                with _lock:
+                    _picks[g["gid"]] = p
+            except Exception:
+                pass
+    threading.Thread(target=run, daemon=True).start()
+
+
 def _days_ago(day):
     """Whole days since "YYYY-MM-DD[ ...]", or -1."""
     import datetime
@@ -175,15 +219,14 @@ def get_library_card(index, order=""):
         "g_left": g["total"] - g["earned"],
     })
     earned, locked = _get_earned(g["gid"], user, key) if g["total"] else ([], [])
+    _warm_neighbours(games, i, user, key)
     # Up to four rows: two most recent earned, then still-to-earn picked at
     # random each time, so the card suggests something new on every visit.
-    earned = earned[:2] if locked else earned[:4]
+    earned, todo = _take_pick(g["gid"], earned, locked)
     out["b_count"] = len(earned)
     for n, (_, title, badge) in enumerate(earned):
         out["b%d_title" % n] = title
         out["b%d_img" % n] = badge
-    import random
-    todo = random.sample(locked, min(len(locked), 4 - len(earned)))
     out["t_count"] = len(todo)
     for n, (title, desc, pts, badge) in enumerate(todo):
         out["t%d_title" % n] = title
