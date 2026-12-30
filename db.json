@@ -1,0 +1,185 @@
+{
+ "db_id": "ChunkyLoverMark/Sidecart",
+ "db_url": "https://raw.githubusercontent.com/ChunkyLoverMark/Sidecart/db/db.json",
+ "base_files_url": "https://raw.githubusercontent.com/ChunkyLoverMark/Sidecart/3636462b69bda060ece74293bd9b1660dd7912b3/",
+ "files": {
+  "Scripts/.config/mister_monitor/firmware/guition10inch_v3.bin": {
+   "hash": "8f26cd4d30566fb298182fda55486eee",
+   "size": 1848784
+  },
+  "Scripts/.config/mister_monitor/firmware/manifest.json": {
+   "hash": "30417c2a9274088ec552709a7cce1258",
+   "size": 363
+  },
+  "Scripts/.config/mister_monitor/lib/libwebp.COPYRIGHT": {
+   "hash": "017b22367852dc53155f01dcee4f3a85",
+   "size": 2027
+  },
+  "Scripts/.config/mister_monitor/lib/libwebp.so.6": {
+   "hash": "4dc5b1d96a66077e316221512d4adbd8",
+   "size": 248024
+  },
+  "Scripts/.config/mister_monitor/LICENSE": {
+   "hash": "73f1eb20517c55bf9493b7dd6e480788",
+   "size": 34520
+  },
+  "Scripts/.config/mister_monitor/mister_status_server.py": {
+   "hash": "b21ef6b7487855116ba52d607bb4d8e5",
+   "size": 229423
+  },
+  "Scripts/.config/mister_monitor/pads/a2600.jpg": {
+   "hash": "f55582409e159b8e2079184d49aaccc1",
+   "size": 20381
+  },
+  "Scripts/.config/mister_monitor/pads/a7800.jpg": {
+   "hash": "34d585ef67561f8aad9a556d526ea6e3",
+   "size": 29438
+  },
+  "Scripts/.config/mister_monitor/pads/CREDITS.txt": {
+   "hash": "d4a265e8ab0068868ee8f6f3ec94aa19",
+   "size": 1201
+  },
+  "Scripts/.config/mister_monitor/pads/gb.jpg": {
+   "hash": "ccc3c9199f01df6381c337b9b2d5a4c8",
+   "size": 17343
+  },
+  "Scripts/.config/mister_monitor/pads/gba.jpg": {
+   "hash": "3a85488fa6854665f409d050aab63d8f",
+   "size": 35546
+  },
+  "Scripts/.config/mister_monitor/pads/gg.jpg": {
+   "hash": "0008216be614591fae82fc0b76bd25ed",
+   "size": 39934
+  },
+  "Scripts/.config/mister_monitor/pads/md.jpg": {
+   "hash": "0878b1b94cc8d863c5b3d7c26649ec44",
+   "size": 27181
+  },
+  "Scripts/.config/mister_monitor/pads/n64.jpg": {
+   "hash": "69551e11756b66f8d22c784b6f812322",
+   "size": 20897
+  },
+  "Scripts/.config/mister_monitor/pads/neo.jpg": {
+   "hash": "ea8414626805f3917e7625d05d5646cc",
+   "size": 21888
+  },
+  "Scripts/.config/mister_monitor/pads/nes.jpg": {
+   "hash": "7320a0feb7db3a100cc4b7128a5a88f3",
+   "size": 60303
+  },
+  "Scripts/.config/mister_monitor/pads/nes_jp.jpg": {
+   "hash": "75ad37dbbc63d2ea27af441483edb0ec",
+   "size": 43979
+  },
+  "Scripts/.config/mister_monitor/pads/pads.json": {
+   "hash": "110e1a19c808790de0555efac985afe4",
+   "size": 6735
+  },
+  "Scripts/.config/mister_monitor/pads/pce.jpg": {
+   "hash": "18d5019f01310531026dabeb39f2ed44",
+   "size": 52600
+  },
+  "Scripts/.config/mister_monitor/pads/psx.jpg": {
+   "hash": "78c7e7f1858a74f95e8304ba93d1b1d5",
+   "size": 20209
+  },
+  "Scripts/.config/mister_monitor/pads/sat.jpg": {
+   "hash": "db00bcb992fdfdb218de0f9db759d433",
+   "size": 34400
+  },
+  "Scripts/.config/mister_monitor/pads/sms.jpg": {
+   "hash": "686e7a920e13b1d30d39d3ecb60ca409",
+   "size": 44063
+  },
+  "Scripts/.config/mister_monitor/pads/snes.jpg": {
+   "hash": "b6f313d068c53daabb67cc2c1baf5b5b",
+   "size": 32500
+  },
+  "Scripts/.config/mister_monitor/pads/snes_pal.jpg": {
+   "hash": "e4fabebaf030262547433fa61a125652",
+   "size": 41093
+  },
+  "Scripts/.config/mister_monitor/pads/snes_us.jpg": {
+   "hash": "d904927ad027c3fa8f44aa41a35e9bf2",
+   "size": 30985
+  },
+  "Scripts/.config/mister_monitor/pads/vb.jpg": {
+   "hash": "e098f098e048d7bc62ecd4a237b1ec3e",
+   "size": 19309
+  },
+  "Scripts/.config/mister_monitor/ra_credentials.ini.example": {
+   "hash": "7e7569f826b54becf2f06a24b12623e4",
+   "size": 66
+  },
+  "Scripts/.config/mister_monitor/ra_hash.py": {
+   "hash": "f606fb208e6fcca1bd67ec039c5d0df0",
+   "size": 15288
+  },
+  "Scripts/.config/mister_monitor/ra_status.py": {
+   "hash": "42a805053597e517c749406a0a37867e",
+   "size": 56194
+  },
+  "Scripts/.config/mister_monitor/sidecart_art.py": {
+   "hash": "b86a6771e3a717613e55f4835159b2ef",
+   "size": 23578
+  },
+  "Scripts/.config/mister_monitor/sidecart_extras.py": {
+   "hash": "82ed2240d4617552f99e9cb8e36c0acb",
+   "size": 14694
+  },
+  "Scripts/.config/mister_monitor/sidecart_keys.py": {
+   "hash": "86e3b9bbd01b2537f50ca8aa9592069e",
+   "size": 5821
+  },
+  "Scripts/.config/mister_monitor/sidecart_live.py": {
+   "hash": "0906220e284b1a6858de503692876e6b",
+   "size": 6062
+  },
+  "Scripts/.config/mister_monitor/sidecart_manual.py": {
+   "hash": "390093992df153dbf9dd3c7e11f49687",
+   "size": 39828
+  },
+  "Scripts/.config/mister_monitor/sidecart_mgl.py": {
+   "hash": "69e9360a13f0ba8de531e92a3c3ac62d",
+   "size": 6930
+  },
+  "Scripts/.config/mister_monitor/sidecart_more.py": {
+   "hash": "9e5b749fc154583ed9fb864faf420d7e",
+   "size": 27362
+  },
+  "Scripts/.config/mister_monitor/sidecart_ra.py": {
+   "hash": "57d85e9c154ec84b35b3cabedd04c03e",
+   "size": 21564
+  },
+  "Scripts/.config/mister_monitor/sidecart_remote.html": {
+   "hash": "03b3b0ad6b3ddf436a2c2f084a8c3330",
+   "size": 38401
+  },
+  "Scripts/.config/mister_monitor/sidecart_shelves.py": {
+   "hash": "4f2e3ee21569e088aa3d58755cb3b341",
+   "size": 31267
+  },
+  "Scripts/MiSTer_Monitor.sh": {
+   "hash": "f4d4c506afe391e56a7445044de227fe",
+   "size": 9854
+  },
+  "Scripts/MiSTer_Monitor_uninstall.sh": {
+   "hash": "90e2cb51e3a716c9e5eeeee471c20494",
+   "size": 3822
+  },
+  "Scripts/start_monitor.sh": {
+   "hash": "a37d3a47a11d10ac546dc406665be363",
+   "size": 1105
+  }
+ },
+ "folders": {
+  "Scripts": {},
+  "Scripts/.config": {},
+  "Scripts/.config/mister_monitor": {},
+  "Scripts/.config/mister_monitor/firmware": {},
+  "Scripts/.config/mister_monitor/lib": {},
+  "Scripts/.config/mister_monitor/pads": {}
+ },
+ "timestamp": 1798589522,
+ "v": 1
+}
