@@ -1,5 +1,5 @@
 {
-  "version": "1.6.3",
+  "version": "1.6.4",
   "boards": {
     "guition10inch_v3": {
       "file": "guition10inch_v3.bin",
@@ -7,5 +7,5 @@
       "md5": "8f26cd4d30566fb298182fda55486eee"
     }
   },
-  "notes": "1.6.3: faster and more responsive - carousel cards fetched in the background before you need them (about a third of a second per card), the chip's own JPEG decoder for pictures, manual pinch and pan redraw without decoding again, memory-card tidy done in tiny slices, a ring shows the moment you touch the tablet, and buttons on the phone react the instant you press them"
+  "notes": "1.6.4: favourites copied by the background helpers - the screen never waits while favourites are copied, and cards on screen always come before favourite downloads"
 }
