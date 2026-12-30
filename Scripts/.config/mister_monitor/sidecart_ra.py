@@ -502,6 +502,40 @@ def get_ra_image(path):
     return data, None
 
 
+def get_ra_image_jpeg(path):
+    """The same image as a JPEG (bytes, None), made once and kept next to the
+    PNG: the tablet's chip decodes JPEG in hardware, PNG only in software.
+    Falls back to the PNG itself when it cannot be converted."""
+    data, err = get_ra_image(path)
+    if data is None:
+        return None, err
+    local = os.path.join(_IMG_DIR, path.strip('/').replace('/', '_')) + ".jpg"
+    try:
+        with open(local, 'rb') as f:
+            return f.read(), None
+    except OSError:
+        pass
+    try:
+        import sidecart_art as _art
+        if not _art._load_libs():
+            return data, None
+        dec = _art._png_to_rgb(data)
+        jpg = _art._rgb_to_jpeg(*dec) if dec else None
+    except Exception as e:
+        print(f"[Sidecart] jpeg convert failed ({path}): {e}")
+        jpg = None
+    if not jpg:
+        return data, None
+    try:
+        tmp = local + ".tmp"
+        with open(tmp, 'wb') as f:
+            f.write(jpg)
+        os.replace(tmp, local)
+    except OSError:
+        pass
+    return jpg, None
+
+
 # --- This week, for the weekly summary card ------------------------------------
 
 def week_achievements():

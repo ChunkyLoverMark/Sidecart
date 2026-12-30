@@ -40,7 +40,7 @@ from urllib.parse import urlparse
 # /status/version. Bump on every release, together with FIRMWARE_VERSION in
 # the sketches.
 # =============================================================================
-SERVER_VERSION = "1.6.4"   # Sidecart's own numbering (based on MiSTer Monitor 2.12.0)
+SERVER_VERSION = "1.6.5"   # Sidecart's own numbering (based on MiSTer Monitor 2.12.0)
 
 # RetroAchievements resolver (optional sibling module): if it is missing the
 # server still starts and the route reports the error.
@@ -2860,8 +2860,42 @@ _sc_tablet_ip = ''   # the display's address, from its own requests (User-Agent 
 
 class MiSTerStatusHandler(BaseHTTPRequestHandler):
 
+    # Sidecart: connections are kept open between requests (HTTP/1.1), so the
+    # tablet and the phone skip setting up a new one for every download. An
+    # idle one closes after 30 s. Any answer sent without a Content-Length
+    # closes its connection as before, so nothing can be left hanging.
+    protocol_version = 'HTTP/1.1'
+    timeout = 30
+
+    # Pictures that never change for a given address may be kept by the phone.
+    _SC_NO_KEEP = ('/shelf/art', 'statepic', '/screenshot', '/sidecart/x/live', 'preview')
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+
+    def send_header(self, keyword, value):
+        k = keyword.lower()
+        if k == 'content-type':
+            self._sc_ctype = str(value)
+        elif k == 'content-length':
+            self._sc_len = True
+        elif k == 'cache-control':
+            self._sc_cc = True
+        elif k == 'connection' and str(value).lower() == 'close':
+            self.close_connection = True
+        super().send_header(keyword, value)
+
+    def end_headers(self):
+        try:
+            if getattr(self, '_sc_ctype', '').startswith('image/') and not getattr(self, '_sc_cc', False):
+                keep = not any(x in (self.path or '') for x in self._SC_NO_KEEP)
+                super().send_header('Cache-Control', 'public, max-age=86400' if keep else 'no-store')
+            if not getattr(self, '_sc_len', False) and self.request_version == 'HTTP/1.1':
+                super().send_header('Connection', 'close')
+                self.close_connection = True
+        finally:
+            self._sc_ctype, self._sc_len, self._sc_cc = '', False, False
+        super().end_headers()
 
     def _is_ini_file(self, file_path):
         """.ini files are configuration, not games."""
@@ -2963,13 +2997,21 @@ class MiSTerStatusHandler(BaseHTTPRequestHandler):
                                          'timestamp': int(time.time())})
         elif path == '/sidecart/ra/img':
             from urllib.parse import parse_qs
-            p = parse_qs(parsed_path.query).get('p', [''])[0]
-            data, err = get_ra_image(p) if _SIDECART_RA else (None, 404)
+            q = parse_qs(parsed_path.query)
+            p = q.get('p', [''])[0]
+            if not _SIDECART_RA:
+                data, err = None, 404
+            elif q.get('jpg', [''])[0] == '1':
+                from sidecart_ra import get_ra_image_jpeg
+                data, err = get_ra_image_jpeg(p)
+            else:
+                data, err = get_ra_image(p)
             if data is None:
                 self.send_error_response(err, 'no image')
             else:
                 self.send_response(200)
-                self.send_header('Content-type', 'image/png')
+                self.send_header('Content-type', 'image/jpeg' if data[:2] == b'\xff\xd8' else 'image/png')
+                self.send_header('Cache-Control', 'public, max-age=86400')
                 self.send_header('Content-Length', str(len(data)))
                 self.end_headers()
                 self.wfile.write(data)

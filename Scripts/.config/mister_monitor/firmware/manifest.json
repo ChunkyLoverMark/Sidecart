@@ -1,5 +1,5 @@
 {
-  "version": "1.6.4",
+  "version": "1.6.5",
   "boards": {
     "guition10inch_v3": {
       "file": "guition10inch_v3.bin",
@@ -7,5 +7,5 @@
       "md5": "8f26cd4d30566fb298182fda55486eee"
     }
   },
-  "notes": "1.6.4: favourites copied by the background helpers - the screen never waits while favourites are copied, and cards on screen always come before favourite downloads"
+  "notes": "1.6.5: much faster drawing and start-up - pictures copied to the screen five times faster, first card about 15 s after switching on (was 36 s; Wi-Fi now joins while the logo shows), start-up logo is a still picture, no mine cart on attract pages, RetroAchievements box art sent as JPEG, quicker fade-in, the running game's manual and guide copied in the background, the phone keeps pictures it has seen, connections to the MiSTer kept open; fixes wrong colours on the game screen background and zoomed manual pages"
 }
